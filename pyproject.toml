@@ -1,9 +1,30 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
 [project]
 name = "farmerconnect-mcp"
 version = "0.1.0"
-description = "Add your description here"
-readme = "README.md"
-requires-python = ">=3.14"
-dependencies = [
-    "mcp[cli]>=1.18.0",
+authors = [
+  { name="Adrien Oke", email="adrienoke@gmail.com" },
 ]
+description = "A Model Context Protocol service for agricultural calculations and weather data"
+readme = "README.md"
+requires-python = ">=3.8"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+]
+dependencies = [
+    "fastapi",
+    "python-dotenv",
+    "requests",
+    "requests-cache",
+    "mcp"
+]
+
+[project.urls]
+"Homepage" = "https://github.com/adr1en360/FarmerConnect-MCP"
+"Bug Tracker" = "https://github.com/adr1en360/FarmerConnect-MCP/issues"
+

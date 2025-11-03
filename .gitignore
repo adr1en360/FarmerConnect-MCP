@@ -224,3 +224,8 @@ profiles_settings.xml
 modules.xml
 vcs.xml
 farmerconnect-mcp.iml
+
+# Build files
+dist/
+build/
+*.egg-info/
