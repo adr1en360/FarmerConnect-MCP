@@ -15,8 +15,6 @@ logging.basicConfig(level=logging.INFO)
 
 
 load_dotenv()
-API_USERNAME = os.getenv("API_USERNAME")
-API_PASSWORD = os.getenv("API_PASSWORD")
 LOCATIONIQ_API_KEY = os.getenv("LOCATIONIQ_API_KEY")
 
 requests_cache.install_cache(
@@ -90,9 +88,9 @@ def calculate_agro_metric(calculation_type: str, inputs: Dict[str, Any]) -> Dict
 # --- WEATHER & GEOLOCATION TOOLS ---
 
 @mcp.tool()
-def get_weather_now(lat: float, lng: float):
+def get_weather_now(lat: float, lng: float) -> Dict[str, Any]:
     """
-    Fetches the current weather (temp and precip).
+    Fetches the current weather (temperature, precipitation, cloud cover, wind) from Open-Meteo.
 
     Args:
         lat (float): Latitude
@@ -101,6 +99,20 @@ def get_weather_now(lat: float, lng: float):
     Returns:
         dict: The JSON data from the API, or an error dictionary.
     """
+    url = "https://api.open-meteo.com/v1/forecast"
+    params = {
+        "latitude": lat,
+        "longitude": lng,
+        "current_weather": True,
+    }
+
+    try:
+        response = requests.get(url, params=params)
+        response.raise_for_status()  # Raise an exception for bad status codes
+        data = response.json()
+        logging.info("API Request Successful!")
+        logging.debug(json.dumps(data, indent=2))
+        return data
 
     if not API_USERNAME or not API_PASSWORD:
         return {"error": "API credentials not configured."}
@@ -112,15 +124,27 @@ def get_weather_now(lat: float, lng: float):
     format_type = "json"
     url = f"https://api.meteomatics.com/{time}/{parameters}/{location}/{format_type}"
 
-    try:
-        response = requests.get(url, auth=(API_USERNAME, API_PASSWORD))
+@mcp.tool()
+def get_weather_forecast(lat: float, lng: float, days: int = 7) -> Dict[str, Any]:
+    """
+    Fetches the daily weather forecast from Open-Meteo.
 
-        if response.status_code == 200:
-            logging.info("API Request Successful!")
-            data = response.json()
-            logging.debug(json.dumps(data, indent=2))
+    Args:
+        lat (float): Latitude
+        lng (float): Longitude
+        days (int): Number of days to forecast (default is 7, max is 16).
 
-            return data
+    Returns:
+        dict: The JSON data from the API, or an error dictionary.
+    """
+    url = "https://api.open-meteo.com/v1/forecast"
+    params = {
+        "latitude": lat,
+        "longitude": lng,
+        "daily": "weathercode,temperature_2m_max,temperature_2m_min,precipitation_sum,windspeed_10m_max",
+        "forecast_days": days,
+        "timezone": "auto"
+    }
 
         else:
             logging.warning(f"API request failed with status {response.status_code}: {response.text}")

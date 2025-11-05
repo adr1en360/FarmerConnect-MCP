@@ -39,8 +39,6 @@ pip install -r requirements.txt
 Create a `.env` file in the root directory with the following variables:
 
 ```env
-API_USERNAME=your_meteomatics_username
-API_PASSWORD=your_meteomatics_password
 LOCATIONIQ_API_KEY=your_locationiq_api_key
 ```
 
@@ -105,7 +103,7 @@ Gets the server's current date and time.
 
 ## API Dependencies
 
-- Meteomatics API (weather data)
+- Open-Meteo API (weather data)
 - LocationIQ API (geocoding services)
 
 ## Caching
