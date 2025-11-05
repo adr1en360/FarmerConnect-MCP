@@ -1,4 +1,3 @@
-# havest link team name
 import datetime
 import json
 import logging
@@ -6,6 +5,7 @@ import os
 from typing import Dict, Any
 import requests
 import requests_cache
+import pytz  # Added for timezone support
 from dotenv import load_dotenv
 from mcp.server.fastmcp import FastMCP
 
@@ -20,12 +20,13 @@ requests_cache.install_cache(
     'location_cache',
     backend='sqlite',
     urls_expire_after={
-        'us1.locationiq.com': 172800,
+        'us1.locationiq.com': 172800,  # Cache geocoding for 2 days
         'default': 0
     },
     allowable_methods=['GET']  # Only cache GET requests
 )
 
+# --- AGRICULTURAL TOOLS ---
 
 @mcp.tool()
 def calculate_agro_metric(calculation_type: str, inputs: Dict[str, Any]) -> Dict[str, Any]:
@@ -82,6 +83,7 @@ def calculate_agro_metric(calculation_type: str, inputs: Dict[str, Any]) -> Dict
     except Exception as e:
         return {"error": f"Error during calculation: {str(e)}", "inputs_received": inputs}
 
+# --- WEATHER & GEOLOCATION TOOLS ---
 
 @mcp.tool()
 def get_weather_now(lat: float, lng: float):
@@ -203,30 +205,224 @@ def reverse_geocode(lat: float, lng: float) -> Dict[str, Any]:
     except Exception as e:
         return {"error": f"Reverse geocoding error: {str(e)}"}
 
+# --- TIME UTILITY TOOLS ---
 
 @mcp.tool()
 def get_current_datetime() -> Dict[str, str]:
     """
-    Gets the server's current date and time.
+    Gets the server's current date and time in UTC.
 
     Returns:
         A dictionary containing the current date, time,
-        timezone, and full ISO 8601 string.
+        and full ISO 8601 string, all in UTC.
     """
-    now = datetime.datetime.now()
-
-    try:
-        tz_name = now.astimezone().tzname()
-    except Exception:
-        tz_name = "local (server default)"
+    # *** CHANGED ***
+    # Get the current time in Coordinated Universal Time (UTC)
+    now_utc = datetime.datetime.now(pytz.utc)
 
     return {
-        "date": now.strftime("%Y-%m-%d"),
-        "time": now.strftime("%H:%M:%S"),
-        "timezone": tz_name,
-        "full_iso": now.isoformat()
+        "date": now_utc.strftime("%Y-%m-%d"),
+        "time": now_utc.strftime("%H:%M:%S"),
+        "timezone": "UTC",
+        "full_iso": now_utc.isoformat()
     }
 
 
+@mcp.tool()
+def relative_time(days: int = 0, hours: int = 0, minutes: int = 0) -> Dict[str, Any]:
+    """
+    Gets a datetime relative to now (in UTC) by applying an offset.
+
+    Args:
+        days (int, optional): Number of days to add/subtract. Defaults to 0.
+        hours (int, optional): Number of hours to add/subtract. Defaults to 0.
+        minutes (int, optional): Number of minutes to add/subtract. Defaults to 0.
+
+    Returns:
+        A dictionary with the resulting relative datetime in UTC ISO format.
+    """
+    try:
+        delta = datetime.timedelta(days=days, hours=hours, minutes=minutes)
+        # *** CHANGED ***
+        # Get the current time in UTC as the starting point
+        now_utc = datetime.datetime.now(pytz.utc)
+        relative_dt = now_utc + delta
+
+        return {
+            "relative_time_iso": relative_dt.isoformat(),
+            "timezone": "UTC",
+            "offset_used": {"days": days, "hours": hours, "minutes": minutes}
+        }
+    except Exception as e:
+        return {"error": f"An unexpected error occurred: {str(e)}"}
+
+
+@mcp.tool()
+def get_timestamp(time_str: str, timezone: str = "UTC") -> Dict[str, Any]:
+    """
+    Converts a datetime string into a Unix timestamp.
+
+    If the input string is 'naive' (no timezone), it is assumed to be
+    in the specified 'timezone' (which defaults to UTC).
+    If the input string is 'aware' (has timezone), it is used directly.
+
+    Args:
+        time_str (str): The datetime string, preferably in ISO format.
+        timezone (str, optional): The timezone to assume if time_str is naive.
+                                  Defaults to "UTC".
+
+    Returns:
+        A dictionary with the Unix timestamp.
+    """
+    try:
+        dt = datetime.datetime.fromisoformat(time_str)
+
+        if dt.tzinfo is None:
+            # Input is naive, localize it
+            tz = pytz.timezone(timezone)
+            aware_dt = tz.localize(dt)
+        else:
+            # Input is already aware
+            aware_dt = dt
+
+        timestamp = aware_dt.timestamp()
+        return {
+            "timestamp": timestamp,
+            "unit": "seconds",
+            "original_time_str": time_str,
+            "interpreted_timezone": str(aware_dt.tzinfo)
+        }
+    except pytz.UnknownTimeZoneError as e:
+        return {"error": f"Unknown timezone: {str(e)}"}
+    except ValueError as e:
+        return {"error": f"Could not parse time_str. Expected ISO format (e.g., '2025-11-04T15:30:00'). Error: {str(e)}"}
+    except Exception as e:
+        return {"error": f"An unexpected error occurred: {str(e)}"}
+
+
+@mcp.tool()
+def convert_time(time_str: str, from_timezone: str, to_timezone: str) -> Dict[str, Any]:
+    """
+    Converts a datetime string from one timezone to another.
+
+    This tool assumes the input 'time_str' is a 'naive' datetime
+    (has no timezone info) and represents the time in 'from_timezone'.
+
+    Args:
+        time_str (str): The naive datetime string (e.g., '2025-11-04T10:00:00').
+        from_timezone (str): The timezone to interpret 'time_str' in (e.g., 'Africa/Lagos').
+        to_timezone (str): The target timezone to convert to (e.g., 'Africa/Nairobi').
+
+    Returns:
+        A dictionary with the converted time in ISO format.
+    """
+    try:
+        # Get the timezone objects
+        from_tz = pytz.timezone(from_timezone)
+        to_tz = pytz.timezone(to_timezone)
+
+        # Parse the naive datetime string
+        # Using fromisoformat is cleaner if format is known
+        naive_dt = datetime.datetime.fromisoformat(time_str)
+
+        # Localize the naive datetime to the 'from' timezone
+        source_dt = from_tz.localize(naive_dt)
+
+        # Convert to the target timezone
+        target_dt = source_dt.astimezone(to_tz)
+
+        return {
+            "converted_time": target_dt.isoformat(),
+            "timezone": str(to_tz),
+            "original_time": time_str,
+            "original_timezone": str(from_tz)
+        }
+    except pytz.UnknownTimeZoneError as e:
+        return {"error": f"Unknown timezone. Use format like 'Africa/Lagos'. Error: {str(e)}"}
+    except ValueError as e:
+        return {"error": f"Could not parse time_str. Expected naive ISO format (e.g., '2025-11-04T15:30:00'). Error: {str(e)}"}
+    except Exception as e:
+        return {"error": f"An unexpected error occurred: {str(e)}"}
+
+# --- ============================= ---
+# --- USER-FACING PROMPTS           ---
+# --- ============================= ---
+
+@mcp.prompt()
+def get_weather(place_name: str) -> str:
+    """
+    Get the current temperature and precipitation for a location.
+    
+    Args:
+        place_name: The city and country, e.g., 'Nairobi, Kenya' or 'Ikorodu, Nigeria'.
+    """
+    # This string is an instruction to the AI model.
+    # It tells the AI *how* to use the tools to fulfill the user's request.
+    return (
+        f"A user wants the current weather for '{place_name}'. "
+        "First, you MUST use the `forward_geocode` tool to get the latitude and longitude. "
+        "Second, take the 'lat' and 'lng' from the result and use them to call the `get_weather_now` tool. "
+        "Finally, present the temperature (t_2m) and precipitation (precip_1h) to the user in a simple, readable sentence."
+    )
+
+
+@mcp.prompt()
+def calculate_land_area(length: float, width: float, unit: str) -> str:
+    """
+    Calculate the area of a rectangular piece of land.
+    
+    Args:
+        length: The length of the land.
+        width: The width of the land.
+        unit: The unit of measurement, e.g., 'meters', 'feet'.
+    """
+    # This prompt maps directly to a tool, but simplifies the input for the user.
+    # The f-string builds the exact tool call for the AI.
+    return (
+        "A user wants to calculate land area. "
+        f"Please call the `calculate_agro_metric` tool with "
+        f"calculation_type='land_area' and "
+        f"inputs={{'length': {length}, 'width': {width}, 'unit': '{unit}'}}. "
+        "Present the final 'area' and 'unit' to the user."
+    )
+
+
+@mcp.prompt()
+def calculate_plant_density(plant_count: int, area: float, area_unit: str) -> str:
+    """
+    Calculate the plant density for a given area.
+    
+    Args:
+        plant_count: The total number of plants.
+        area: The total area of the land.
+        area_unit: The unit of the area, e.g., 'hectare', 'square meter'.
+    """
+    return (
+        "A user wants to calculate plant density. "
+        f"Please call the `calculate_agro_metric` tool with "
+        f"calculation_type='plant_density' and "
+        f"inputs={{'plant_count': {plant_count}, 'area': {area}, 'area_unit': '{area_unit}'}}. "
+        "Present the final 'density' and 'unit' to the user."
+    )
+
+
+@mcp.prompt()
+def convert_timezone(time_str: str, from_timezone: str, to_timezone: str) -> str:
+    """
+    Convert a time from one timezone to another.
+    
+    Args:
+        time_str: The time to convert, in 'YYYY-MM-DDTHH:MM:SS' format (e.g., '2025-11-04T15:30:00').
+        from_timezone: The original timezone (e.g., 'Africa/Lagos').
+        to_timezone: The target timezone (e.g., 'Africa/Nairobi').
+    """
+    return (
+        "A user wants to convert a time. "
+        f"Please call the `convert_time` tool with "
+        f"time_str='{time_str}', from_timezone='{from_timezone}', and to_timezone='{to_timezone}'. "
+        "Present the final 'converted_time' and 'timezone' to the user."
+    )
+
+
 if __name__ == "__main__":
-    mcp.run(transport='stdio')
+    mcp.run(transport="stdio")
