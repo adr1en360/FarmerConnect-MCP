@@ -82,30 +82,23 @@ Performs basic agricultural calculations and unit conversions.
       - `to_unit` (str): The target unit (`meters` or `feet`).
 
 #### 2. `get_weather_now`
-Fetches the current weather (temperature, precipitation, cloud cover, wind) from Open-Meteo.
+Fetches the current weather (temperature and precipitation) for a given location.
 
 - **`lat`** (float): Latitude of the location.
 - **`lng`** (float): Longitude of the location.
 
-#### 3. `get_weather_forecast`
-Fetches the daily weather forecast from Open-Meteo.
-
-- **`lat`** (float): Latitude of the location.
-- **`lng`** (float): Longitude of the location.
-- **`days`** (int, optional): Number of days to forecast (default is 7, max is 16).
-
-#### 4. `forward_geocode`
+#### 3. `forward_geocode`
 Converts a place name into geographic coordinates (latitude and longitude).
 
 - **`place_name`** (str): The human-readable location name.
 
-#### 5. `reverse_geocode`
+#### 4. `reverse_geocode`
 Converts geographic coordinates into a human-readable place name.
 
 - **`lat`** (float): Latitude.
 - **`lng`** (float): Longitude.
 
-#### 6. `get_current_datetime`
+#### 5. `get_current_datetime`
 Gets the server's current date and time.
 
 ## API Dependencies
