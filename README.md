@@ -54,36 +54,54 @@ python main.py
 
 ### Available Tools
 
-#### 1. calculate_agro_metric
-```python
-response = calculate_agro_metric(calculation_type: str, inputs: Dict[str, Any])
-```
-Supports:
-- Land area calculation
-- Plant density
-- Yield estimation
-- Weight conversion (kg ↔ lbs)
-- Length conversion (meters ↔ feet)
+#### 1. `calculate_agro_metric`
+Performs basic agricultural calculations and unit conversions.
 
-#### 2. get_weather_now
-```python
-response = get_weather_now(lat: float, lng: float)
-```
+- **`calculation_type`** (str): The type of calculation to perform.
+  - `land_area`: Calculates the area of a rectangular plot of land.
+    - **`inputs`**:
+      - `length` (float): The length of the land.
+      - `width` (float): The width of the land.
+      - `unit` (str): The unit of measurement (e.g., "meters").
+  - `plant_density`: Calculates the number of plants per unit area.
+    - **`inputs`**:
+      - `plant_count` (int): The total number of plants.
+      - `area` (float): The total area of the land.
+      - `area_unit` (str): The unit of area (e.g., "hectare").
+  - `yield_estimate`: Estimates the total yield from a given area.
+    - **`inputs`**:
+      - `area` (float): The total area of the land.
+      - `avg_yield_per_unit` (float): The average yield per unit of area.
+  - `convert_weight`: Converts weight between kilograms and pounds.
+    - **`inputs`**:
+      - `value` (float): The value to convert.
+      - `from_unit` (str): The starting unit (`kg` or `lbs`).
+      - `to_unit` (str): The target unit (`kg` or `lbs`).
+  - `convert_length`: Converts length between meters and feet.
+    - **`inputs`**:
+      - `value` (float): The value to convert.
+      - `from_unit` (str): The starting unit (`meters` or `feet`).
+      - `to_unit` (str): The target unit (`meters` or `feet`).
 
-#### 3. forward_geocode
-```python
-response = forward_geocode(place_name: str)
-```
+#### 2. `get_weather_now`
+Fetches the current weather (temperature and precipitation) for a given location.
 
-#### 4. reverse_geocode
-```python
-response = reverse_geocode(lat: float, lng: float)
-```
+- **`lat`** (float): Latitude of the location.
+- **`lng`** (float): Longitude of the location.
 
-#### 5. get_current_datetime
-```python
-response = get_current_datetime()
-```
+#### 3. `forward_geocode`
+Converts a place name into geographic coordinates (latitude and longitude).
+
+- **`place_name`** (str): The human-readable location name.
+
+#### 4. `reverse_geocode`
+Converts geographic coordinates into a human-readable place name.
+
+- **`lat`** (float): Latitude.
+- **`lng`** (float): Longitude.
+
+#### 5. `get_current_datetime`
+Gets the server's current date and time.
 
 ## API Dependencies
 
