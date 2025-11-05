@@ -425,4 +425,4 @@ def convert_timezone(time_str: str, from_timezone: str, to_timezone: str) -> str
 
 
 if __name__ == "__main__":
-    mcp.run(streamable=True)
+    mcp.run(transport="stdio")
