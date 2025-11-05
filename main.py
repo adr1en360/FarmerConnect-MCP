@@ -229,4 +229,4 @@ def get_current_datetime() -> Dict[str, str]:
 
 
 if __name__ == "__main__":
-    mcp.run(streamable=True)
+    mcp.run(transport='stdio')
