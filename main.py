@@ -5,7 +5,7 @@ import os
 from typing import Dict, Any
 import requests
 import requests_cache
-import pytz  # Added for timezone support
+import pytz
 from dotenv import load_dotenv
 from mcp.server.fastmcp import FastMCP
 
@@ -108,21 +108,15 @@ def get_weather_now(lat: float, lng: float) -> Dict[str, Any]:
 
     try:
         response = requests.get(url, params=params)
-        response.raise_for_status()  # Raise an exception for bad status codes
+        response.raise_for_status()
         data = response.json()
         logging.info("API Request Successful!")
         logging.debug(json.dumps(data, indent=2))
         return data
 
-    if not API_USERNAME or not API_PASSWORD:
-        return {"error": "API credentials not configured."}
-    
-    logging.info(f"Getting current weather for lat: {lat}, lng: {lng}")
-    parameters = "t_2m:C,precip_1h:mm"
-    location = f"{lat},{lng}"
-    time = "now"
-    format_type = "json"
-    url = f"https://api.meteomatics.com/{time}/{parameters}/{location}/{format_type}"
+    except requests.exceptions.RequestException as e:
+        logging.error(f"Network error on weather request: {str(e)}")
+        return {"error": "Network error", "message": str(e)}
 
 @mcp.tool()
 def get_weather_forecast(lat: float, lng: float, days: int = 7) -> Dict[str, Any]:
@@ -146,9 +140,13 @@ def get_weather_forecast(lat: float, lng: float, days: int = 7) -> Dict[str, Any
         "timezone": "auto"
     }
 
-        else:
-            logging.warning(f"API request failed with status {response.status_code}: {response.text}")
-            return {"error": "API request failed", "status_code": response.status_code, "message": response.text}
+    try:
+        response = requests.get(url, params=params)
+        response.raise_for_status()
+        data = response.json()
+        logging.info("API Request Successful!")
+        logging.debug(json.dumps(data, indent=2))
+        return data
 
     except requests.exceptions.RequestException as e:
         logging.error(f"Network error on weather request: {str(e)}")
