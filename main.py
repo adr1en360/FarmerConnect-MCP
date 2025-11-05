@@ -90,20 +90,20 @@ def calculate_agro_metric(calculation_type: str, inputs: Dict[str, Any]) -> Dict
 @mcp.tool()
 def get_weather_now(lat: float, lng: float) -> Dict[str, Any]:
     """
-    Fetches the current weather (temperature, precipitation, cloud cover, wind) from Open-Meteo.
+    Fetches the current weather (temperature, precipitation, and wind speed) from Open-Meteo.
 
     Args:
         lat (float): Latitude
         lng (float): Longitude
 
     Returns:
-        dict: The JSON data from the API, or an error dictionary.
+        dict: A dictionary with the current temperature, precipitation, and wind speed, or an error dictionary.
     """
     url = "https://api.open-meteo.com/v1/forecast"
     params = {
         "latitude": lat,
         "longitude": lng,
-        "current_weather": True,
+        "current": "temperature_2m,precipitation,wind_speed_10m",
     }
 
     try:
@@ -112,7 +112,23 @@ def get_weather_now(lat: float, lng: float) -> Dict[str, Any]:
         data = response.json()
         logging.info("API Request Successful!")
         logging.debug(json.dumps(data, indent=2))
-        return data
+
+        current_weather = data.get("current", {})
+        current_units = data.get("current_units", {})
+
+        temperature = current_weather.get("temperature_2m")
+        precipitation = current_weather.get("precipitation")
+        wind_speed = current_weather.get("wind_speed_10m")
+
+        temp_unit = current_units.get("temperature_2m", "")
+        precip_unit = current_units.get("precipitation", "")
+        wind_unit = current_units.get("wind_speed_10m", "")
+
+        return {
+            "temperature": f"{temperature}{temp_unit}",
+            "precipitation": f"{precipitation}{precip_unit}",
+            "wind_speed": f"{wind_speed}{wind_unit}"
+        }
 
     except requests.exceptions.RequestException as e:
         logging.error(f"Network error on weather request: {str(e)}")
@@ -392,17 +408,17 @@ def convert_time(time_str: str, from_timezone: str, to_timezone: str) -> Dict[st
 @mcp.prompt()
 def get_weather(place_name: str) -> str:
     """
-    Get the current temperature and precipitation for a location.
+    Get the current temperature, precipitation, and wind speed for a location.
     
     Args:
         place_name: The city and country, e.g., 'Nairobi, Kenya' or 'Ikorodu, Nigeria'.
     """
     logging.info(f"Received prompt: /get_weather for '{place_name}'")
     return (
-        f"A user wants the current weather for '{place_name}'. "
-        "First, you MUST use the `forward_geocode` tool to get the latitude and longitude. "
-        "Second, take the 'lat' and 'lng' from the result and use them to call the `get_weather_now` tool. "
-        "Finally, present the temperature (t_2m) and precipitation (precip_1h) to the user in a simple, readable sentence."
+        f"Someone is asking for the weather in '{place_name}'.\n\n"
+        "1. First, find the location's coordinates by using the `forward_geocode` tool.\n"
+        "2. Next, use the 'lat' (latitude) and 'lng' (longitude) from the first step to call the `get_weather_now` tool.\n"
+        "3. Finally, tell the user the weather in a simple sentence, like: 'The current weather in [Location] is [temperature] with [precipitation] of rain and wind speed of [wind_speed].'"
     )
 
 
@@ -418,11 +434,10 @@ def calculate_land_area(length: float, width: float, unit: str) -> str:
     """
     logging.info(f"Received prompt: /calculate_land_area")
     return (
-        "A user wants to calculate land area. "
-        f"Please call the `calculate_agro_metric` tool with "
-        f"calculation_type='land_area' and "
-        f"inputs={{'length': {length}, 'width': {width}, 'unit': '{unit}'}}. "
-        "Present the final 'area' and 'unit' to the user."
+        "A user wants to find the area of their land.\n\n"
+        f"Use the `calculate_agro_metric` tool to do this. Set the `calculation_type` to 'land_area'.\n"
+        f"The user has provided a length of {length}, a width of {width}, and the unit as '{unit}'.\n"
+        "After you get the result, tell the user the area in a simple sentence."
     )
 
 
@@ -438,11 +453,10 @@ def calculate_plant_density(plant_count: int, area: float, area_unit: str) -> st
     """
     logging.info(f"Received prompt: /calculate_plant_density")
     return (
-        "A user wants to calculate plant density. "
-        f"Please call the `calculate_agro_metric` tool with "
-        f"calculation_type='plant_density' and "
-        f"inputs={{'plant_count': {plant_count}, 'area': {area}, 'area_unit': '{area_unit}'}}. "
-        "Present the final 'density' and 'unit' to the user."
+        "A user wants to know their plant density.\n\n"
+        f"Use the `calculate_agro_metric` tool and set `calculation_type` to 'plant_density'.\n"
+        f"The user has {plant_count} plants in an area of {area} {area_unit}.\n"
+        "Tell the user the plant density in a simple sentence."
     )
 
 
@@ -458,12 +472,10 @@ def estimate_yield(area: float, area_unit: str, avg_yield_per_unit: float) -> st
     """
     logging.info(f"Received prompt: /estimate_yield")
     return (
-        "A user wants to estimate crop yield. "
-        f"Please call the `calculate_agro_metric` tool with "
-        f"calculation_type='yield_estimate' and "
-        f"inputs={{'area': {area}, 'avg_yield_per_unit': {avg_yield_per_unit}}}. "
-        f"The user's area unit was '{area_unit}', but the calculation is based on the avg_yield_per_unit."
-        "Present the final 'estimated_yield' and 'unit' (kg) to the user."
+        "A user wants to estimate their crop yield.\n\n"
+        f"Use the `calculate_agro_metric` tool, setting `calculation_type` to 'yield_estimate'.\n"
+        f"The user's land is {area} {area_unit}, and the average yield is {avg_yield_per_unit} kg per unit.\n"
+        "Tell the user the estimated yield in a simple sentence."
     )
 
 
@@ -477,11 +489,10 @@ def convert_kg_to_lbs(value_kg: float) -> str:
     """
     logging.info(f"Received prompt: /convert_kg_to_lbs")
     return (
-        "A user wants to convert weight from kg to lbs. "
-        f"Please call the `calculate_agro_metric` tool with "
-        f"calculation_type='convert_weight', "
-        f"inputs={{'value': {value_kg}, 'from_unit': 'kg', 'to_unit': 'lbs'}}. "
-        "Present the final 'value' and 'unit' (lbs) to the user."
+        "A user wants to convert kilograms to pounds.\n\n"
+        f"Use the `calculate_agro_metric` tool. Set `calculation_type` to 'convert_weight'.\n"
+        f"The value to convert is {value_kg} kg.\n"
+        "Tell the user the result in pounds."
     )
 
 
@@ -495,11 +506,10 @@ def convert_meters_to_feet(value_meters: float) -> str:
     """
     logging.info(f"Received prompt: /convert_meters_to_feet")
     return (
-        "A user wants to convert length from meters to feet. "
-        f"Please call the `calculate_agro_metric` tool with "
-        f"calculation_type='convert_length', "
-        f"inputs={{'value': {value_meters}, 'from_unit': 'meters', 'to_unit': 'feet'}}. "
-        "Present the final 'value' and 'unit' (feet) to the user."
+        "A user wants to convert meters to feet.\n\n"
+        f"Use the `calculate_agro_metric` tool with `calculation_type` set to 'convert_length'.\n"
+        f"The value to convert is {value_meters} meters.\n"
+        "Tell the user the result in feet."
     )
 
 
@@ -515,10 +525,10 @@ def convert_timezone(time_str: str, from_timezone: str, to_timezone: str) -> str
     """
     logging.info(f"Received prompt: /convert_timezone")
     return (
-        "A user wants to convert a time. "
-        f"Please call the `convert_time` tool with "
-        f"time_str='{time_str}', from_timezone='{from_timezone}', and to_timezone='{to_timezone}'. "
-        "Present the final 'converted_time' and 'timezone' to the user."
+        "A user wants to convert a time between timezones.\n\n"
+        f"Use the `convert_time` tool. The time is '{time_str}' from the '{from_timezone}' timezone, "
+        f"and the user wants to know what time that is in the '{to_timezone}' timezone.\n"
+        "Tell the user the converted time."
     )
 
 
