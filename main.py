@@ -21,7 +21,7 @@ requests_cache.install_cache(
     'location_cache',
     backend='sqlite',
     urls_expire_after={
-        'us1.locationiq.com': 172800,  # Cache geocoding for 2 days
+        'us1.locationiq.com': 2629746,  # Cache geocoding for 30 days
         'default': 0
     },
     allowable_methods=['GET']  # Only cache GET requests
