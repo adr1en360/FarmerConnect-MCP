@@ -3,7 +3,6 @@ import json
 import logging
 import os
 from typing import Dict, Any, Optional
-from typing_extensions import Annotated
 import requests
 import requests_cache
 import pytz
@@ -34,12 +33,17 @@ def create_server():
         allowable_methods=['GET']  # Only cache GET requests
     )
 
+    @mcp.resource("resource://about")
+    def get_about() -> str:
+        """Provides a brief description of the server."""
+        return "This is FarmerConnect MCP, a server for agricultural calculations and weather data."
+
     # --- AGRICULTURAL TOOLS ---
 
     @mcp.tool(annotations={"readOnly": True, "idempotent": True})
     def calculate_agro_metric(
-        calculation_type: Annotated[str, "The type of calculation to perform (e.g., 'land_area', 'plant_density')."],
-        inputs: Annotated[Dict[str, Any], "A dictionary of input parameters for the chosen calculation."]
+        calculation_type: str,
+        inputs: Dict[str, Any]
     ) -> Dict[str, Any]:
         """
         Perform basic agricultural calculations and unit conversions.
@@ -48,8 +52,8 @@ def create_server():
         and simple conversions for weight (kg ↔ lbs) and length (meters ↔ feet).
 
         Args:
-            calculation_type (str): The type of calculation to perform.
-            inputs (dict): Input parameters required for the chosen calculation.
+            calculation_type: The type of calculation to perform (e.g., 'land_area', 'plant_density').
+            inputs: A dictionary of input parameters for the chosen calculation.
 
         Returns:
             dict: A result dictionary with the computed value and unit,
@@ -99,15 +103,15 @@ def create_server():
 
     @mcp.tool(annotations={"readOnly": True, "idempotent": True})
     def get_weather_now(
-        lat: Annotated[float, "Latitude of the location."],
-        lng: Annotated[float, "Longitude of the location."]
+        lat: float,
+        lng: float
     ) -> Dict[str, Any]:
         """
         Fetches the current weather (temperature, precipitation, cloud cover, wind) from Open-Meteo.
 
         Args:
-            lat (float): Latitude
-            lng (float): Longitude
+            lat: Latitude of the location.
+            lng: Longitude of the location.
 
         Returns:
             dict: The JSON data from the API, or an error dictionary.
@@ -133,17 +137,17 @@ def create_server():
 
     @mcp.tool(annotations={"readOnly": True, "idempotent": True})
     def get_weather_forecast(
-        lat: Annotated[float, "Latitude of the location."],
-        lng: Annotated[float, "Longitude of the location."],
-        days: Annotated[int, "Number of days to forecast (default is 7, max is 16)."] = 7
+        lat: float,
+        lng: float,
+        days: int = 7
     ) -> Dict[str, Any]:
         """
         Fetches the daily weather forecast from Open-Meteo.
 
         Args:
-            lat (float): Latitude
-            lng (float): Longitude
-            days (int): Number of days to forecast (default is 7, max is 16).
+            lat: Latitude of the location.
+            lng: Longitude of the location.
+            days: Number of days to forecast (default is 7, max is 16).
 
         Returns:
             dict: The JSON data from the API, or an error dictionary.
@@ -172,14 +176,14 @@ def create_server():
 
     @mcp.tool(annotations={"readOnly": True, "idempotent": True})
     def forward_geocode(
-        place_name: Annotated[str, "The human-readable location name (e.g., a country, a state)."],
+        place_name: str,
         ctx: Context
     ) -> Dict[str, Any]:
         """
         Converts a place name into geographic coordinates.
 
         Args:
-            place_name (str): The human-readable location name (e.g., a country, a state).
+            place_name: The human-readable location name (e.g., a country, a state).
 
         Returns:
             A dictionary with the 'lat', 'lng', and 'formatted_address'
@@ -221,16 +225,16 @@ def create_server():
 
     @mcp.tool(annotations={"readOnly": True, "idempotent": True})
     def reverse_geocode(
-        lat: Annotated[float, "The latitude in decimal degrees."],
-        lng: Annotated[float, "The longitude in decimal degrees."],
+        lat: float,
+        lng: float,
         ctx: Context
     ) -> Dict[str, Any]:
         """
         Converts geographic coordinates into a place name.
 
         Args:
-            lat (float): The latitude in decimal degrees.
-            lng (float): The longitude in decimal degrees.
+            lat: The latitude in decimal degrees.
+            lng: The longitude in decimal degrees.
 
         Returns:
             A dictionary with the 'formatted_address' or an error message.
@@ -292,17 +296,17 @@ def create_server():
 
     @mcp.tool(annotations={"readOnly": True, "idempotent": True})
     def relative_time(
-        days: Annotated[int, "Number of days to add/subtract. Defaults to 0."] = 0,
-        hours: Annotated[int, "Number of hours to add/subtract. Defaults to 0."] = 0,
-        minutes: Annotated[int, "Number of minutes to add/subtract. Defaults to 0."] = 0
+        days: int = 0,
+        hours: int = 0,
+        minutes: int = 0
     ) -> Dict[str, Any]:
         """
         Gets a datetime relative to now (in UTC) by applying an offset.
 
         Args:
-            days (int, optional): Number of days to add/subtract. Defaults to 0.
-            hours (int, optional): Number of hours to add/subtract. Defaults to 0.
-            minutes (int, optional): Number of minutes to add/subtract. Defaults to 0.
+            days: Number of days to add/subtract. Defaults to 0.
+            hours: Number of hours to add/subtract. Defaults to 0.
+            minutes: Number of minutes to add/subtract. Defaults to 0.
 
         Returns:
             A dictionary with the resulting relative datetime in UTC ISO format.
@@ -325,8 +329,8 @@ def create_server():
 
     @mcp.tool(annotations={"readOnly": True, "idempotent": True})
     def get_timestamp(
-        time_str: Annotated[str, "The datetime string, preferably in ISO format."],
-        timezone: Annotated[str, "The timezone to assume if time_str is naive. Defaults to 'UTC'."] = "UTC"
+        time_str: str,
+        timezone: str = "UTC"
     ) -> Dict[str, Any]:
         """
         Converts a datetime string into a Unix timestamp.
@@ -336,9 +340,8 @@ def create_server():
         If the input string is 'aware' (has timezone), it is used directly.
 
         Args:
-            time_str (str): The datetime string, preferably in ISO format.
-            timezone (str, optional): The timezone to assume if time_str is naive.
-                                      Defaults to "UTC".
+            time_str: The datetime string, preferably in ISO format.
+            timezone: The timezone to assume if time_str is naive. Defaults to 'UTC'.
 
         Returns:
             A dictionary with the Unix timestamp.
@@ -375,9 +378,9 @@ def create_server():
 
     @mcp.tool(annotations={"readOnly": True, "idempotent": True})
     def convert_time(
-        time_str: Annotated[str, "The naive datetime string (e.g., '2025-11-04T10:00:00')."],
-        from_timezone: Annotated[str, "The timezone to interpret 'time_str' in (e.g., 'Africa/Lagos')."],
-        to_timezone: Annotated[str, "The target timezone to convert to (e.g., 'Africa/Nairobi')."]
+        time_str: str,
+        from_timezone: str,
+        to_timezone: str
     ) -> Dict[str, Any]:
         """
         Converts a datetime string from one timezone to another.
@@ -386,9 +389,9 @@ def create_server():
         (has no timezone info) and represents the time in 'from_timezone'.
 
         Args:
-            time_str (str): The naive datetime string (e.g., '2025-11-04T10:00:00').
-            from_timezone (str): The timezone to interpret 'time_str' in (e.g., 'Africa/Lagos').
-            to_timezone (str): The target timezone to convert to (e.g., 'Africa/Nairobi').
+            time_str: The naive datetime string (e.g., '2025-11-04T10:00:00').
+            from_timezone: The timezone to interpret 'time_str' in (e.g., 'Africa/Lagos').
+            to_timezone: The target timezone to convert to (e.g., 'Africa/Nairobi').
 
         Returns:
             A dictionary with the converted time in ISO format.
