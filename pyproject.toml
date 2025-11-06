@@ -10,4 +10,8 @@ dependencies = [
     "pytz>=2025.2",
     "requests>=2.32.5",
     "requests-cache>=1.2.1",
+    "smithery>=0.1.0",
 ]
+
+[tool.smithery]
+server = "main:create_server"
