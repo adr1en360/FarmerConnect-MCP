@@ -1,0 +1,52 @@
+{
+  "maize": {
+    "planting_season": "Varies by region. In Kenya, long rains planting is from March to April, short rains from October to November.",
+    "water_needs": "Requires about 450-600mm of water per season. Sensitive to drought during flowering.",
+    "yield_potential": "Varies from 2 to 10+ tons per hectare depending on variety and conditions.",
+    "common_pests": [
+      "Maize stalk borer",
+      "Fall armyworm",
+      "Termites"
+    ]
+  },
+  "cassava": {
+    "planting_season": "Can be planted year-round in most tropical climates, but typically at the start of the rainy season.",
+    "water_needs": "Highly drought-tolerant. Requires minimal rainfall, but yields improve with moderate water.",
+    "yield_potential": "Can range from 10 to 40 tons per hectare.",
+    "common_pests": [
+      "Cassava mealybug",
+      "Cassava green mite",
+      "Whiteflies"
+    ]
+  },
+  "yams": {
+    "planting_season": "Typically planted at the beginning of the rainy season, between April and May in West Africa.",
+    "water_needs": "Requires a well-drained soil and is sensitive to waterlogging. Needs consistent moisture, especially during tuber formation.",
+    "yield_potential": "Average yields are between 10 to 15 tons per hectare.",
+    "common_pests": [
+        "Yam beetle",
+        "Termites",
+        "Nematodes"
+    ]
+  },
+  "sorghum": {
+    "planting_season": "Generally planted from May to June, at the start of the rainy season.",
+    "water_needs": "Extremely drought-tolerant, making it a critical crop in arid and semi-arid regions. Requires 350-400mm of water.",
+    "yield_potential": "Yields can range from 1 to 4 tons per hectare.",
+    "common_pests": [
+        "Sorghum midge",
+        "Stem borers",
+        "Aphids"
+    ]
+  },
+  "millet": {
+    "planting_season": "Planted during the rainy season, typically from June to September.",
+    "water_needs": "Highly drought-resistant and suitable for regions with low rainfall (250-400mm).",
+    "yield_potential": "Average yields are around 0.5 to 1.5 tons per hectare.",
+    "common_pests": [
+        "Millet head miner",
+        "Stem borers",
+        "Grasshoppers"
+    ]
+  }
+}
