@@ -14,4 +14,4 @@ dependencies = [
 ]
 
 [tool.smithery]
-server = "main:create_server"
+server = "farmerconnect_mcp.server:create_server"
