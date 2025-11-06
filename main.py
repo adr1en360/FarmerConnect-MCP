@@ -69,7 +69,7 @@ def get_crop_info(crop_name: str, location: str) -> Dict[str, Any]:
                     "redirects": 1,
                 }
                 headers = {
-                    'User-Agent': 'FarmerConnectMCP/1.0 (MCP Hackathon; contact@example.com)'
+                    'User-Agent': 'FarmerConnectMCP/1.0 (Agricultural Assistant; https://github.com/example/repo)'
                 }
                 response = session.get(url=url, params=params, headers=headers)
                 response.raise_for_status()
@@ -593,5 +593,25 @@ def convert_timezone(time_str: str, from_timezone: str, to_timezone: str) -> str
     )
 
 
+@mcp.prompt()
+def watering_advice(crop_name: str, place_name: str) -> str:
+    """
+    Provides a watering recommendation for a crop based on its needs and the weather forecast.
+
+    Args:
+        crop_name (str): The name of the crop (e.g., 'maize').
+        place_name (str): The location of the crop (e.g., 'Nairobi, Kenya').
+    """
+    logging.info(f"Received prompt: /watering_advice for '{crop_name}' in '{place_name}'")
+    return (
+        f"A user needs watering advice for '{crop_name}' in '{place_name}'. To answer this, you must follow these steps in order:\n"
+        "1. First, call the `get_crop_info` tool with the `crop_name`. From the result, find the general `water_needs` of the crop.\n"
+        "2. Second, you must use the `forward_geocode` tool to get the latitude and longitude for the `place_name`.\n"
+        "3. Third, take the 'lat' and 'lng' from the geocode result and use them to call the `get_weather_forecast` tool for the next 3 days.\n"
+        "4. Finally, synthesize all of this information into a simple, actionable recommendation for the user. Consider the crop's water needs and the amount of precipitation expected in the forecast. "
+        "For example, if the crop is drought-tolerant and rain is expected, advise the user that they may not need to water."
+    )
+
+
 if __name__ == "__main__":
-    mcp.run(transport="streamable-http")
+    mcp.run(transport="stdio")
