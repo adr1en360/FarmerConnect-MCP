@@ -1,4 +1,5 @@
 # FarmerConnect MCP
+Try it out --> [![smithery badge](https://smithery.ai/badge/@adr1en360/farmerconnect-mcp)](https://smithery.ai/server/@adr1en360/farmerconnect-mcp)
 
 A Model Context Protocol (MCP) service that provides agricultural calculations and location-based weather data for AI agents to assist farmers.
 
