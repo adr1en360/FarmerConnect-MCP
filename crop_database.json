@@ -1,52 +1,142 @@
 {
   "maize": {
-    "planting_season": "Varies by region. In Kenya, long rains planting is from March to April, short rains from October to November.",
-    "water_needs": "Requires about 450-600mm of water per season. Sensitive to drought during flowering.",
-    "yield_potential": "Varies from 2 to 10+ tons per hectare depending on variety and conditions.",
-    "common_pests": [
-      "Maize stalk borer",
-      "Fall armyworm",
-      "Termites"
-    ]
+    "planting": {
+      "season": "Varies by region. In Kenya, long rains planting is from March to April, short rains from October to November. In Nigeria, planting is typically between April and June.",
+      "method": "Plant seeds at a depth of 5-10 cm, with a spacing of 75 cm between rows and 30 cm between plants."
+    },
+    "climate_and_soil": {
+      "water_needs": "Requires about 450-600mm of water per season. Sensitive to drought during flowering.",
+      "soil_type": "Prefers well-drained, fertile loamy soils.",
+      "soil_ph": "5.5 - 7.0"
+    },
+    "fertilizer": {
+      "recommendations": "High nitrogen (N) and phosphorus (P) demand. A common recommendation is 100-150 kg/ha of N and 50-75 kg/ha of P.",
+      "application": "Apply N in splits: at planting, and at 4 and 8 weeks after planting. Apply P at planting."
+    },
+    "pests_and_diseases": {
+      "common_pests": ["Maize stalk borer", "Fall armyworm", "Termites"],
+      "common_diseases": ["Maize streak virus", "Gray leaf spot"],
+      "management": "Monitor for stalk borer and fall armyworm. Use resistant varieties and consider biological control or targeted pesticides if infestation is severe."
+    },
+    "harvesting_and_storage": {
+      "time_to_harvest": "90-120 days",
+      "method": "Harvest when grains have reached physiological maturity and dried to a moisture content of 20-25%.",
+      "storage": "Store in a cool, dry, and well-ventilated place. Use hermetic bags to prevent post-harvest losses from pests."
+    },
+    "yield": {
+      "potential": "Varies from 2 to 10+ tons per hectare depending on variety and conditions."
+    }
   },
   "cassava": {
-    "planting_season": "Can be planted year-round in most tropical climates, but typically at the start of the rainy season.",
-    "water_needs": "Highly drought-tolerant. Requires minimal rainfall, but yields improve with moderate water.",
-    "yield_potential": "Can range from 10 to 40 tons per hectare.",
-    "common_pests": [
-      "Cassava mealybug",
-      "Cassava green mite",
-      "Whiteflies"
-    ]
+    "planting": {
+      "season": "Can be planted year-round in most tropical climates, but typically at the start of the rainy season.",
+      "method": "Plant cuttings vertically or at an angle, with 2/3 of the cutting buried in the soil. Spacing of 1m x 1m is common."
+    },
+    "climate_and_soil": {
+      "water_needs": "Highly drought-tolerant. Requires minimal rainfall, but yields improve with moderate water.",
+      "soil_type": "Adaptable to a wide range of soils, but prefers well-drained, sandy-loam soils.",
+      "soil_ph": "5.5 - 6.5"
+    },
+    "fertilizer": {
+      "recommendations": "Responds well to potassium (K). A balanced NPK fertilizer is recommended, with a higher ratio of K.",
+      "application": "Apply fertilizer in a ring around the plant, 4-8 weeks after planting."
+    },
+    "pests_and_diseases": {
+      "common_pests": ["Cassava mealybug", "Cassava green mite", "Whiteflies"],
+      "common_diseases": ["Cassava mosaic disease", "Cassava brown streak disease"],
+      "management": "Resistant to many pests, but watch for mealybug and green mite. Use disease-free planting materials to prevent mosaic disease."
+    },
+    "harvesting_and_storage": {
+      "time_to_harvest": "8-12 months",
+      "method": "Tubers can be left in the ground until needed, but become more fibrous over time. Harvest by hand.",
+      "storage": "Highly perishable. Can be stored in the ground for a short period. Process within 1-2 days of harvesting."
+    },
+    "yield": {
+      "potential": "Can range from 10 to 40 tons per hectare."
+    }
   },
   "yams": {
-    "planting_season": "Typically planted at the beginning of the rainy season, between April and May in West Africa.",
-    "water_needs": "Requires a well-drained soil and is sensitive to waterlogging. Needs consistent moisture, especially during tuber formation.",
-    "yield_potential": "Average yields are between 10 to 15 tons per hectare.",
-    "common_pests": [
-        "Yam beetle",
-        "Termites",
-        "Nematodes"
-    ]
+    "planting": {
+      "season": "Typically planted at the beginning of the rainy season, between April and May in West Africa.",
+      "method": "Plant 'setts' (pieces of tuber) in mounds or ridges. Spacing of 1m x 1m is common."
+    },
+    "climate_and_soil": {
+      "water_needs": "Requires a well-drained soil and is sensitive to waterlogging. Needs consistent moisture, especially during tuber formation.",
+      "soil_type": "Prefers deep, fertile, well-drained loamy soils. Thrives in soils rich in organic matter.",
+      "soil_ph": "5.5 - 6.5"
+    },
+    "fertilizer": {
+      "recommendations": "High potassium (K) demand. A balanced fertilizer with a higher K component (e.g., NPK 10-10-20) is recommended.",
+      "application": "Apply fertilizer in a ring around the plant, 1-2 months after planting."
+    },
+    "pests_and_diseases": {
+      "common_pests": ["Yam beetle", "Termites", "Nematodes"],
+      "common_diseases": ["Yam mosaic virus", "Anthracnose"],
+      "management": "Yam beetle is a major pest. Crop rotation and using clean 'setts' (planting material) can reduce disease risk."
+    },
+    "harvesting_and_storage": {
+      "time_to_harvest": "7-10 months",
+      "method": "Harvest when leaves turn yellow and die back. Tubers should be handled carefully to avoid bruising.",
+      "storage": "Store in a cool, dry, and well-ventilated yam barn. Can be stored for several months."
+    },
+    "yield": {
+      "potential": "Average yields are between 10 to 15 tons per hectare."
+    }
   },
   "sorghum": {
-    "planting_season": "Generally planted from May to June, at the start of the rainy season.",
-    "water_needs": "Extremely drought-tolerant, making it a critical crop in arid and semi-arid regions. Requires 350-400mm of water.",
-    "yield_potential": "Yields can range from 1 to 4 tons per hectare.",
-    "common_pests": [
-        "Sorghum midge",
-        "Stem borers",
-        "Aphids"
-    ]
+    "planting": {
+      "season": "Generally planted from May to June, at the start of the rainy season.",
+      "method": "Sow seeds at a depth of 2-5 cm. Spacing varies by variety, but 60-75 cm between rows is common."
+    },
+    "climate_and_soil": {
+      "water_needs": "Extremely drought-tolerant, making it a critical crop in arid and semi-arid regions. Requires 350-400mm of water.",
+      "soil_type": "Grows well in a variety of soils, including heavy clay and sandy soils. Tolerant of both acidic and alkaline conditions.",
+      "soil_ph": "5.5 - 8.5"
+    },
+    "fertilizer": {
+      "recommendations": "Lower nutrient requirements than maize. Responds well to nitrogen (N) and phosphorus (P).",
+      "application": "Apply N in splits. Apply P at planting."
+    },
+    "pests_and_diseases": {
+      "common_pests": ["Sorghum midge", "Stem borers", "Aphids"],
+      "common_diseases": ["Anthracnose", "Smut"],
+      "management": "Sorghum midge is a major pest, which can be managed by timely and uniform planting. Anthracnose is a common disease."
+    },
+    "harvesting_and_storage": {
+      "time_to_harvest": "90-120 days",
+      "method": "Harvest when grains are hard and have reached their mature color.",
+      "storage": "Store grain at a moisture content of 12% or less in a cool, dry place."
+    },
+    "yield": {
+      "potential": "Yields can range from 1 to 4 tons per hectare."
+    }
   },
   "millet": {
-    "planting_season": "Planted during the rainy season, typically from June to September.",
-    "water_needs": "Highly drought-resistant and suitable for regions with low rainfall (250-400mm).",
-    "yield_potential": "Average yields are around 0.5 to 1.5 tons per hectare.",
-    "common_pests": [
-        "Millet head miner",
-        "Stem borers",
-        "Grasshoppers"
-    ]
+    "planting": {
+      "season": "Planted during the rainy season, typically from June to September.",
+      "method": "Broadcast or drill seeds at a depth of 2-3 cm. Thinning may be required to achieve optimal plant population."
+    },
+    "climate_and_soil": {
+      "water_needs": "Highly drought-resistant and suitable for regions with low rainfall (250-400mm).",
+      "soil_type": "Grows in a wide range of soils, including poor, sandy, and saline soils. Prefers light, well-drained soils.",
+      "soil_ph": "5.5 - 7.5"
+    },
+    "fertilizer": {
+      "recommendations": "Low nutrient requirements. Often grown without fertilizer, but responds well to small doses of nitrogen (N).",
+      "application": "Apply N at the time of thinning."
+    },
+    "pests_and_diseases": {
+      "common_pests": ["Millet head miner", "Stem borers", "Grasshoppers"],
+      "common_diseases": ["Smut", "Downy mildew"],
+      "management": "Relatively pest-resistant. Shoot fly and stem borers can be a problem. Smut and downy mildew are common diseases."
+    },
+    "harvesting_and_storage": {
+      "time_to_harvest": "75-100 days",
+      "method": "Harvested when the grains are hard and the ears droop.",
+      "storage": "Store grain in a dry, well-ventilated area to prevent mold and pests."
+    },
+    "yield": {
+      "potential": "Average yields are around 0.5 to 1.5 tons per hectare."
+    }
   }
 }
