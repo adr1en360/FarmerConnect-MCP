@@ -2,7 +2,8 @@ import datetime
 import json
 import logging
 import os
-from typing import Dict, Any
+from typing import Dict, Any, Optional
+from typing_extensions import Annotated
 import requests
 import requests_cache
 import pytz
@@ -11,7 +12,11 @@ from mcp.server.fastmcp import FastMCP, Context
 from smithery.decorators import smithery
 
 class ConfigSchema(BaseModel):
-    LOCATIONIQ_API_KEY: str = Field(..., description="LocationIQ API Key")
+    LOCATIONIQ_API_KEY: Optional[str] = Field(
+        None,
+        description="LocationIQ API Key for geocoding functions. Can be set in session configuration.",
+        env="LOCATIONIQ_API_KEY"
+    )
 
 @smithery.server(config_schema=ConfigSchema)
 def create_server():
@@ -31,8 +36,11 @@ def create_server():
 
     # --- AGRICULTURAL TOOLS ---
 
-    @mcp.tool()
-    def calculate_agro_metric(calculation_type: str, inputs: Dict[str, Any]) -> Dict[str, Any]:
+    @mcp.tool(annotations={"readOnly": True, "idempotent": True})
+    def calculate_agro_metric(
+        calculation_type: Annotated[str, "The type of calculation to perform (e.g., 'land_area', 'plant_density')."],
+        inputs: Annotated[Dict[str, Any], "A dictionary of input parameters for the chosen calculation."]
+    ) -> Dict[str, Any]:
         """
         Perform basic agricultural calculations and unit conversions.
 
@@ -89,8 +97,11 @@ def create_server():
 
     # --- WEATHER & GEOLOCATION TOOLS ---
 
-    @mcp.tool()
-    def get_weather_now(lat: float, lng: float) -> Dict[str, Any]:
+    @mcp.tool(annotations={"readOnly": True, "idempotent": True})
+    def get_weather_now(
+        lat: Annotated[float, "Latitude of the location."],
+        lng: Annotated[float, "Longitude of the location."]
+    ) -> Dict[str, Any]:
         """
         Fetches the current weather (temperature, precipitation, cloud cover, wind) from Open-Meteo.
 
@@ -120,8 +131,12 @@ def create_server():
             logging.error(f"Network error on weather request: {str(e)}")
             return {"error": "Network error", "message": str(e)}
 
-    @mcp.tool()
-    def get_weather_forecast(lat: float, lng: float, days: int = 7) -> Dict[str, Any]:
+    @mcp.tool(annotations={"readOnly": True, "idempotent": True})
+    def get_weather_forecast(
+        lat: Annotated[float, "Latitude of the location."],
+        lng: Annotated[float, "Longitude of the location."],
+        days: Annotated[int, "Number of days to forecast (default is 7, max is 16)."] = 7
+    ) -> Dict[str, Any]:
         """
         Fetches the daily weather forecast from Open-Meteo.
 
@@ -155,8 +170,11 @@ def create_server():
             return {"error": "Network error", "message": str(e)}
 
 
-    @mcp.tool()
-    def forward_geocode(place_name: str, ctx: Context) -> Dict[str, Any]:
+    @mcp.tool(annotations={"readOnly": True, "idempotent": True})
+    def forward_geocode(
+        place_name: Annotated[str, "The human-readable location name (e.g., a country, a state)."],
+        ctx: Context
+    ) -> Dict[str, Any]:
         """
         Converts a place name into geographic coordinates.
 
@@ -168,9 +186,9 @@ def create_server():
             or an error message.
         """
         session_config = ctx.session_config
-        api_key = session_config.LOCATIONIQ_API_KEY
+        api_key = getattr(session_config, 'LOCATIONIQ_API_KEY', None)
         if not api_key:
-            return {"error": "Geocoding API key not configured on server."}
+            return {"error": "Geocoding API key not configured. Please set it in the session configuration."}
 
         logging.info(f"Geocoding place name: '{place_name}'")
         url = "https://us1.locationiq.com/v1/search"
@@ -201,8 +219,12 @@ def create_server():
             return {"error": f"Geocoding error: {str(e)}"}
 
 
-    @mcp.tool()
-    def reverse_geocode(lat: float, lng: float, ctx: Context) -> Dict[str, Any]:
+    @mcp.tool(annotations={"readOnly": True, "idempotent": True})
+    def reverse_geocode(
+        lat: Annotated[float, "The latitude in decimal degrees."],
+        lng: Annotated[float, "The longitude in decimal degrees."],
+        ctx: Context
+    ) -> Dict[str, Any]:
         """
         Converts geographic coordinates into a place name.
 
@@ -214,9 +236,9 @@ def create_server():
             A dictionary with the 'formatted_address' or an error message.
         """
         session_config = ctx.session_config
-        api_key = session_config.LOCATIONIQ_API_KEY
+        api_key = getattr(session_config, 'LOCATIONIQ_API_KEY', None)
         if not api_key:
-            return {"error": "Geocoding API key not configured on server."}
+            return {"error": "Geocoding API key not configured. Please set it in the session configuration."}
 
         logging.info(f"Reverse geocoding for lat: {lat}, lng: {lng}")
         url = "https://us1.locationiq.com/v1/reverse"
@@ -248,7 +270,7 @@ def create_server():
 
     # --- TIME UTILITY TOOLS ---
 
-    @mcp.tool()
+    @mcp.tool(annotations={"readOnly": True, "idempotent": True})
     def get_current_datetime() -> Dict[str, str]:
         """
         Gets the server's current date and time in UTC.
@@ -268,8 +290,12 @@ def create_server():
         }
 
 
-    @mcp.tool()
-    def relative_time(days: int = 0, hours: int = 0, minutes: int = 0) -> Dict[str, Any]:
+    @mcp.tool(annotations={"readOnly": True, "idempotent": True})
+    def relative_time(
+        days: Annotated[int, "Number of days to add/subtract. Defaults to 0."] = 0,
+        hours: Annotated[int, "Number of hours to add/subtract. Defaults to 0."] = 0,
+        minutes: Annotated[int, "Number of minutes to add/subtract. Defaults to 0."] = 0
+    ) -> Dict[str, Any]:
         """
         Gets a datetime relative to now (in UTC) by applying an offset.
 
@@ -297,8 +323,11 @@ def create_server():
             return {"error": f"An unexpected error occurred: {str(e)}"}
 
 
-    @mcp.tool()
-    def get_timestamp(time_str: str, timezone: str = "UTC") -> Dict[str, Any]:
+    @mcp.tool(annotations={"readOnly": True, "idempotent": True})
+    def get_timestamp(
+        time_str: Annotated[str, "The datetime string, preferably in ISO format."],
+        timezone: Annotated[str, "The timezone to assume if time_str is naive. Defaults to 'UTC'."] = "UTC"
+    ) -> Dict[str, Any]:
         """
         Converts a datetime string into a Unix timestamp.
 
@@ -344,8 +373,12 @@ def create_server():
             return {"error": f"An unexpected error occurred: {str(e)}"}
 
 
-    @mcp.tool()
-    def convert_time(time_str: str, from_timezone: str, to_timezone: str) -> Dict[str, Any]:
+    @mcp.tool(annotations={"readOnly": True, "idempotent": True})
+    def convert_time(
+        time_str: Annotated[str, "The naive datetime string (e.g., '2025-11-04T10:00:00')."],
+        from_timezone: Annotated[str, "The timezone to interpret 'time_str' in (e.g., 'Africa/Lagos')."],
+        to_timezone: Annotated[str, "The target timezone to convert to (e.g., 'Africa/Nairobi')."]
+    ) -> Dict[str, Any]:
         """
         Converts a datetime string from one timezone to another.
 
