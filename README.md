@@ -14,6 +14,9 @@ A Model Context Protocol (MCP) service that provides agricultural calculations a
   - Current weather data (temperature and precipitation)
   - Location-based weather information
 
+- **Crop Information**
+  - Get encyclopedic information about a crop.
+
 - **Geolocation Services**
   - Forward geocoding (place name to coordinates)
   - Reverse geocoding (coordinates to place name)
@@ -53,33 +56,7 @@ python main.py
 ### Available Tools
 
 #### 1. `calculate_agro_metric`
-Performs basic agricultural calculations and unit conversions.
-
-- **`calculation_type`** (str): The type of calculation to perform.
-  - `land_area`: Calculates the area of a rectangular plot of land.
-    - **`inputs`**:
-      - `length` (float): The length of the land.
-      - `width` (float): The width of the land.
-      - `unit` (str): The unit of measurement (e.g., "meters").
-  - `plant_density`: Calculates the number of plants per unit area.
-    - **`inputs`**:
-      - `plant_count` (int): The total number of plants.
-      - `area` (float): The total area of the land.
-      - `area_unit` (str): The unit of area (e.g., "hectare").
-  - `yield_estimate`: Estimates the total yield from a given area.
-    - **`inputs`**:
-      - `area` (float): The total area of the land.
-      - `avg_yield_per_unit` (float): The average yield per unit of area.
-  - `convert_weight`: Converts weight between kilograms and pounds.
-    - **`inputs`**:
-      - `value` (float): The value to convert.
-      - `from_unit` (str): The starting unit (`kg` or `lbs`).
-      - `to_unit` (str): The target unit (`kg` or `lbs`).
-  - `convert_length`: Converts length between meters and feet.
-    - **`inputs`**:
-      - `value` (float): The value to convert.
-      - `from_unit` (str): The starting unit (`meters` or `feet`).
-      - `to_unit` (str): The target unit (`meters` or `feet`).
+Performs basic agricultural calculations (land area, plant density, and yield estimate) and unit conversions (weight and length).
 
 #### 2. `get_weather_now`
 Fetches the current weather (temperature and precipitation) for a given location.
@@ -101,10 +78,17 @@ Converts geographic coordinates into a human-readable place name.
 #### 5. `get_current_datetime`
 Gets the server's current date and time.
 
+#### 6. `get_crop_info`
+Provides encyclopedic information about a specific crop in a given location.
+
+- **`crop_name`** (str): The common name of the crop (e.g., 'maize', 'cassava').
+- **`location`** (str): The location (e.g., 'Kenya', 'Nigeria') to provide context.
+
 ## API Dependencies
 
 - Open-Meteo API (weather data)
 - LocationIQ API (geocoding services)
+- Wikipedia API (for crop information)
 
 ## Caching
 
