@@ -1,5 +1,9 @@
+[build-system]
+requires = ["uv_build>=0.8.15,<0.9.0"]
+build-backend = "uv_build"
+
 [project]
-name = "farmerconnect-mcp"
+name = "farmerconnect_mcp"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
@@ -12,6 +16,10 @@ dependencies = [
     "requests-cache>=1.2.1",
     "smithery>=0.1.0",
 ]
+
+[project.scripts]
+dev = "smithery.cli.dev:main"
+playground = "smithery.cli.playground:main"
 
 [tool.smithery]
 server = "farmerconnect_mcp.server:create_server"
