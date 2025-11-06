@@ -94,7 +94,7 @@ Provides encyclopedic information about a specific crop in a given location.
 ## Caching
 
 The service implements request caching for location queries:
-- Cache duration: 48 hours for LocationIQ requests
+- Cache duration: 30 days for LocationIQ requests
 - Cache storage: SQLite backend
 - Cached methods: GET requests only
 
