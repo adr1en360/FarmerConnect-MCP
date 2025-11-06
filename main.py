@@ -30,6 +30,77 @@ requests_cache.install_cache(
 # --- AGRICULTURAL TOOLS ---
 
 @mcp.tool()
+def get_crop_info(crop_name: str, location: str) -> Dict[str, Any]:
+    """
+    Provides encyclopedic information about a specific crop in a given location.
+
+    This tool first checks a local, Africa-centric database for information.
+    If the crop is not found, it will attempt to find information using Wikipedia.
+
+    Args:
+        crop_name (str): The common name of the crop (e.g., 'maize', 'cassava').
+        location (str): The location (e.g., 'Kenya', 'Nigeria') to provide context.
+                         (Note: Location is not used in the local database V1).
+
+    Returns:
+        A dictionary containing details about the crop, or an error message.
+    """
+    logging.info(f"Fetching info for crop '{crop_name}' in '{location}'")
+    try:
+        with open('crop_database.json', 'r') as f:
+            crop_db = json.load(f)
+
+        crop_name_lower = crop_name.lower()
+        if crop_name_lower in crop_db:
+            return crop_db[crop_name_lower]
+        else:
+            logging.info(f"Crop '{crop_name}' not found locally, using direct Wikipedia API.")
+            try:
+                session = requests.Session()
+                url = "https://en.wikipedia.org/w/api.php"
+                params = {
+                    "action": "query",
+                    "format": "json",
+                    "titles": crop_name,
+                    "prop": "extracts|info",
+                    "exintro": True,
+                    "explaintext": True,
+                    "inprop": "url",
+                    "redirects": 1,
+                }
+                headers = {
+                    'User-Agent': 'FarmerConnectMCP/1.0 (MCP Hackathon; contact@example.com)'
+                }
+                response = session.get(url=url, params=params, headers=headers)
+                response.raise_for_status()
+                data = response.json()
+                pages = data["query"]["pages"]
+                page_id = next(iter(pages))
+
+                if page_id == "-1":
+                     logging.warning(f"Wikipedia page not found for '{crop_name}'")
+                     return {"error": f"Crop '{crop_name}' not found in local database or on Wikipedia."}
+
+                page = pages[page_id]
+                return {
+                    "source": "Wikipedia",
+                    "crop_name": page["title"],
+                    "summary": page["extract"],
+                    "url": page["fullurl"]
+                }
+            except requests.exceptions.RequestException as e:
+                logging.error(f"Network error on Wikipedia request: {str(e)}")
+                return {"error": "Network error while contacting Wikipedia."}
+
+    except FileNotFoundError:
+        logging.error("crop_database.json not found.")
+        return {"error": "Critical server error: Crop database is missing."}
+    except Exception as e:
+        logging.error(f"An error occurred in get_crop_info: {str(e)}")
+        return {"error": f"An unexpected server error occurred: {str(e)}"}
+
+
+@mcp.tool()
 def calculate_agro_metric(calculation_type: str, inputs: Dict[str, Any]) -> Dict[str, Any]:
     """
     Perform basic agricultural calculations and unit conversions.
