@@ -1,6 +1,6 @@
 # FarmerConnect MCP
 
-[![Hosted on Smithery](https://registry.npmmirror.com/@lobehub/icons-static-png/latest/files/light/smithery-color.png)](https://smithery.ai/)
+[![Hosted on Smithery](https://img.shields.io/badge/Hosted%20on-Smithery-0047BB?style=flat)](https://smithery.ai/)
 
 A Model Context Protocol (MCP) service that provides agricultural calculations and location-based weather data for AI agents to assist farmers.
 
