@@ -11,6 +11,10 @@ from mcp.server.fastmcp import FastMCP, Context
 from smithery.decorators import smithery
 
 class ConfigSchema(BaseModel):
+    """
+    Defines the configuration schema for the server.
+    This configuration is optional. Geocoding tools will be disabled if the API key is not provided.
+    """
     LOCATIONIQ_API_KEY: Optional[str] = Field(
         None,
         description="LocationIQ API Key for geocoding functions. Can be set in session configuration.",
@@ -77,57 +81,85 @@ class ConvertTimeInput(BaseModel):
 
 # --- AGRICULTURAL TOOLS ---
 
+def _fetch_wikipedia_summary(query: str) -> Optional[Dict[str, Any]]:
+    """Helper function to fetch a summary from Wikipedia."""
+    logging.info(f"Querying Wikipedia with: '{query}'")
+    try:
+        session = requests.Session()
+        url = "https://en.wikipedia.org/w/api.php"
+        params = {
+            "action": "query",
+            "format": "json",
+            "titles": query,
+            "prop": "extracts|info",
+            "exintro": True,
+            "explaintext": True,
+            "inprop": "url",
+            "redirects": 1,
+        }
+        headers = {
+            'User-Agent': 'FarmerConnectMCP/1.0 (Agricultural Assistant; https://github.com/example/repo)'
+        }
+        response = session.get(url=url, params=params, headers=headers)
+        response.raise_for_status()
+        data = response.json()
+        pages = data.get("query", {}).get("pages", {})
+        page_id = next(iter(pages), None)
+
+        if page_id and page_id != "-1":
+            page = pages[page_id]
+            return {
+                "source": "Wikipedia",
+                "query": query,
+                "crop_name": page.get("title"),
+                "summary": page.get("extract"),
+                "url": page.get("fullurl")
+            }
+        logging.warning(f"No valid Wikipedia page found for query: '{query}'")
+        return None
+    except requests.exceptions.RequestException as e:
+        logging.error(f"Network error on Wikipedia request for '{query}': {str(e)}")
+        return {"error": f"Network error while contacting Wikipedia for query: {query}."}
+    except Exception as e:
+        logging.error(f"An unexpected error occurred during Wikipedia fetch for '{query}': {str(e)}")
+        return {"error": f"An unexpected server error occurred during Wikipedia fetch for query: {query}."}
+
 @mcp.tool(annotations={"readOnly": True, "idempotent": True})
 def get_crop_info(input: GetCropInfoInput) -> Dict[str, Any]:
     """
-    Provides encyclopedic information about a specific crop in a given location.
+    Provides encyclopedic information about a specific crop, prioritizing the given location.
+    It first checks a local database, then attempts a location-specific Wikipedia search,
+    and finally falls back to a general Wikipedia search for the crop.
     """
     logging.info(f"Fetching info for crop '{input.crop_name}' in '{input.location}'")
     try:
+        # 1. Check local database first
         with open('crop_database.json', 'r') as f:
             crop_db = json.load(f)
 
         crop_name_lower = input.crop_name.lower()
         if crop_name_lower in crop_db:
+            logging.info(f"Found '{input.crop_name}' in local crop_database.json.")
             return crop_db[crop_name_lower]
-        else:
-            logging.info(f"Crop '{input.crop_name}' not found locally, using direct Wikipedia API.")
-            try:
-                session = requests.Session()
-                url = "https://en.wikipedia.org/w/api.php"
-                params = {
-                    "action": "query",
-                    "format": "json",
-                    "titles": input.crop_name,
-                    "prop": "extracts|info",
-                    "exintro": True,
-                    "explaintext": True,
-                    "inprop": "url",
-                    "redirects": 1,
-                }
-                headers = {
-                    'User-Agent': 'FarmerConnectMCP/1.0 (Agricultural Assistant; https://github.com/example/repo)'
-                }
-                response = session.get(url=url, params=params, headers=headers)
-                response.raise_for_status()
-                data = response.json()
-                pages = data["query"]["pages"]
-                page_id = next(iter(pages))
 
-                if page_id == "-1":
-                     logging.warning(f"Wikipedia page not found for '{input.crop_name}'")
-                     return {"error": f"Crop '{input.crop_name}' not found in local database or on Wikipedia."}
+        # 2. If not in local DB, try a location-specific Wikipedia search
+        location_query = f"{input.crop_name} in {input.location}"
+        logging.info(f"Crop not in local DB. Attempting location-specific search: '{location_query}'")
+        result = _fetch_wikipedia_summary(location_query)
+        if result and "error" not in result:
+            return result
 
-                page = pages[page_id]
-                return {
-                    "source": "Wikipedia",
-                    "crop_name": page["title"],
-                    "summary": page["extract"],
-                    "url": page["fullurl"]
-                }
-            except requests.exceptions.RequestException as e:
-                logging.error(f"Network error on Wikipedia request: {str(e)}")
-                return {"error": "Network error while contacting Wikipedia."}
+        # 3. If location-specific search fails, fall back to a general crop search
+        logging.warning(f"Location-specific search for '{location_query}' failed or yielded no results. Falling back to general search.")
+        general_query = input.crop_name
+        result = _fetch_wikipedia_summary(general_query)
+        if result and "error" not in result:
+            return result
+
+        # 4. If all else fails, return a clear error
+        logging.error(f"All attempts to find info for '{input.crop_name}' failed.")
+        return {"error": f"Could not find information for '{input.crop_name}' in the local database or on Wikipedia."}
+
 
     except FileNotFoundError:
         logging.error("crop_database.json not found.")
@@ -419,7 +451,11 @@ def convert_time(input: ConvertTimeInput) -> Dict[str, Any]:
 
 # ---         PROMPTS           ---
 
-@mcp.prompt()
+@mcp.prompt(
+    param_descriptions={
+        "place_name": "The common name of the location (e.g., 'Nairobi', 'Lagos')."
+    }
+)
 def get_weather(place_name: str) -> str:
     """
     Get the current temperature and precipitation for a location.
@@ -432,7 +468,13 @@ def get_weather(place_name: str) -> str:
         "Finally, present the temperature (t_2m) and precipitation (precip_1h) to the user in a simple, readable sentence."
     )
 
-@mcp.prompt()
+@mcp.prompt(
+    param_descriptions={
+        "length": "The length of the land parcel.",
+        "width": "The width of the land parcel.",
+        "unit": "The unit of measurement for length and width (e.g., 'meters', 'feet')."
+    }
+)
 def calculate_land_area(length: float, width: float, unit: str) -> str:
     """
     Calculate the area of a rectangular piece of land.
@@ -446,7 +488,13 @@ def calculate_land_area(length: float, width: float, unit: str) -> str:
         "Present the final 'area' and 'unit' to the user."
     )
 
-@mcp.prompt()
+@mcp.prompt(
+    param_descriptions={
+        "plant_count": "The total number of plants in the area.",
+        "area": "The total area of the land.",
+        "area_unit": "The unit of measurement for the area (e.g., 'hectare', 'acre')."
+    }
+)
 def calculate_plant_density(plant_count: int, area: float, area_unit: str) -> str:
     """
     Calculate the plant density for a given area.
@@ -460,7 +508,13 @@ def calculate_plant_density(plant_count: int, area: float, area_unit: str) -> st
         "Present the final 'density' and 'unit' to the user."
     )
 
-@mcp.prompt()
+@mcp.prompt(
+    param_descriptions={
+        "area": "The total area of the land.",
+        "area_unit": "The unit for the area measurement (e.g., 'hectare').",
+        "avg_yield_per_unit": "The expected yield (in kg) for a single unit of area."
+    }
+)
 def estimate_yield(area: float, area_unit: str, avg_yield_per_unit: float) -> str:
     """
     Estimate the total crop yield (in kg) for a given area.
@@ -475,7 +529,11 @@ def estimate_yield(area: float, area_unit: str, avg_yield_per_unit: float) -> st
         "Present the final 'estimated_yield' and 'unit' (kg) to the user."
     )
 
-@mcp.prompt()
+@mcp.prompt(
+    param_descriptions={
+        "value_kg": "The weight value in kilograms to be converted."
+    }
+)
 def convert_kg_to_lbs(value_kg: float) -> str:
     """
     Convert a weight value from kilograms (kg) to pounds (lbs).
@@ -489,7 +547,11 @@ def convert_kg_to_lbs(value_kg: float) -> str:
         "Present the final 'value' and 'unit' (lbs) to the user."
     )
 
-@mcp.prompt()
+@mcp.prompt(
+    param_descriptions={
+        "value_meters": "The length value in meters to be converted."
+    }
+)
 def convert_meters_to_feet(value_meters: float) -> str:
     """
     Convert a length value from meters (m) to feet (ft).
@@ -503,7 +565,13 @@ def convert_meters_to_feet(value_meters: float) -> str:
         "Present the final 'value' and 'unit' (feet) to the user."
     )
 
-@mcp.prompt()
+@mcp.prompt(
+    param_descriptions={
+        "time_str": "The naive ISO datetime string (e.g., '2025-11-04T10:00:00').",
+        "from_timezone": "The source timezone (e.g., 'Africa/Lagos').",
+        "to_timezone": "The target timezone (e.g., 'Africa/Nairobi')."
+    }
+)
 def convert_timezone(time_str: str, from_timezone: str, to_timezone: str) -> str:
     """
     Convert a time from one timezone to another.
@@ -516,7 +584,12 @@ def convert_timezone(time_str: str, from_timezone: str, to_timezone: str) -> str
         "Present the final 'converted_time' and 'timezone' to the user."
     )
 
-@mcp.prompt()
+@mcp.prompt(
+    param_descriptions={
+        "crop_name": "The common name of the crop (e.g., 'maize').",
+        "place_name": "The common name of the location (e.g., 'Kenya')."
+    }
+)
 def watering_advice(crop_name: str, place_name: str) -> str:
     """
     Provides a watering recommendation for a crop based on its needs and the weather forecast.
@@ -530,3 +603,22 @@ def watering_advice(crop_name: str, place_name: str) -> str:
         "4. Finally, synthesize all of this information into a simple, actionable recommendation for the user. Consider the crop's water needs and the amount of precipitation expected in the forecast. "
         "For example, if the crop is drought-tolerant and rain is expected, advise the user that they may not need to water."
     )
+
+# --- RESOURCES ---
+
+@mcp.tool(annotations={"readOnly": True, "idempotent": True})
+def get_crop_database() -> Dict[str, Any]:
+    """
+    Returns the entire crop database, providing cultivation details for multiple crops.
+    This tool is a resource that exposes the server's primary knowledge base.
+    """
+    logging.info("Accessing crop database resource.")
+    try:
+        with open('crop_database.json', 'r') as f:
+            return json.load(f)
+    except FileNotFoundError:
+        logging.error("crop_database.json not found.")
+        return {"error": "Critical server error: Crop database is missing."}
+    except Exception as e:
+        logging.error(f"An error occurred while reading the crop database: {str(e)}")
+        return {"error": "An unexpected server error occurred while accessing the resource."}
