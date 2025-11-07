@@ -1,6 +1,12 @@
 # FarmerConnect MCP
 
+[![Hosted on Smithery](https://img.shields.io/badge/Hosted%20on-Smithery-0047BB?style=flat)](https://smithery.ai/)
+
 A Model Context Protocol (MCP) service that provides agricultural calculations and location-based weather data for AI agents to assist farmers.
+
+## Hosted on Smithery
+
+This MCP is proudly hosted on the Smithery platform, which simplifies the deployment and management of MCP services.
 
 ## Features
 
@@ -19,36 +25,12 @@ A Model Context Protocol (MCP) service that provides agricultural calculations a
   - Reverse geocoding (coordinates to place name)
   - Location caching for improved performance
 
-## Installation
-
-```bash
-# Clone the repository
-git clone https://github.com/yourusername/FarmerConnect-MCP.git
-cd FarmerConnect-MCP
-
-# Create and activate virtual environment
-python -m venv env
-.\env\Scripts\activate  # Windows
-
-# Install dependencies
-pip install -r requirements.txt
-```
-
-## Configuration
-
-Create a `.env` file in the root directory with the following variables:
-
-```env
-LOCATIONIQ_API_KEY=your_locationiq_api_key
-```
-
 ## Usage
 
-Start the MCP server:
+This MCP is designed to be used with AI agents on the Smithery platform. To use it, you will need to:
 
-```bash
-python main.py
-```
+1.  **Deploy the MCP on Smithery:** Follow the Smithery documentation to deploy this repository as an MCP service.
+2.  **Connect your AI agent:** Once deployed, you can connect your AI agent to the MCP endpoint provided by Smithery.
 
 ### Available Tools
 
