@@ -17,57 +17,88 @@ class ConfigSchema(BaseModel):
         env="LOCATIONIQ_API_KEY"
     )
 
+logging.basicConfig(level=logging.INFO)
+
+mcp = FastMCP("farmerconnect-mcp")
+
 @smithery.server(config_schema=ConfigSchema)
 def create_server():
-    mcp = FastMCP("farmerconnect-mcp")
-
-    logging.basicConfig(level=logging.INFO)
+    return mcp
 
 requests_cache.install_cache(
     'location_cache',
     backend='sqlite',
     urls_expire_after={
-        'us1.locationiq.com': 2629746,  # Cache geocoding for 30 days
+        'us1.locationiq.com': 2629746,
         'default': 0
     },
-    allowable_methods=['GET']  # Only cache GET requests
+    allowable_methods=['GET']
 )
+
+# --- Pydantic Input Models ---
+
+class GetCropInfoInput(BaseModel):
+    crop_name: str = Field(..., description="The common name of the crop (e.g., 'maize', 'cassava').")
+    location: str = Field(..., description="The location (e.g., 'Kenya', 'Nigeria') to provide context.")
+
+class CalculateAgroMetricInput(BaseModel):
+    calculation_type: str = Field(..., description="The type of calculation to perform.")
+    inputs: Dict[str, Any] = Field(..., description="Input parameters required for the chosen calculation.")
+
+class GetWeatherNowInput(BaseModel):
+    lat: float = Field(..., description="Latitude of the location.")
+    lng: float = Field(..., description="Longitude of the location.")
+
+class GetWeatherForecastInput(BaseModel):
+    lat: float = Field(..., description="Latitude of the location.")
+    lng: float = Field(..., description="Longitude of the location.")
+    days: int = Field(7, description="Number of days to forecast (default is 7, max is 16).")
+
+class ForwardGeocodeInput(BaseModel):
+    place_name: str = Field(..., description="The human-readable location name (e.g., a country, a state).")
+
+class ReverseGeocodeInput(BaseModel):
+    lat: float = Field(..., description="The latitude in decimal degrees.")
+    lng: float = Field(..., description="The longitude in decimal degrees.")
+
+class RelativeTimeInput(BaseModel):
+    days: int = Field(0, description="Number of days to add/subtract. Defaults to 0.")
+    hours: int = Field(0, description="Number of hours to add/subtract. Defaults to 0.")
+    minutes: int = Field(0, description="Number of minutes to add/subtract. Defaults to 0.")
+
+class GetTimestampInput(BaseModel):
+    time_str: str = Field(..., description="The datetime string, preferably in ISO format.")
+    timezone: str = Field("UTC", description="The timezone to assume if time_str is naive. Defaults to 'UTC'.")
+
+class ConvertTimeInput(BaseModel):
+    time_str: str = Field(..., description="The naive datetime string (e.g., '2025-11-04T10:00:00').")
+    from_timezone: str = Field(..., description="The timezone to interpret 'time_str' in (e.g., 'Africa/Lagos').")
+    to_timezone: str = Field(..., description="The target timezone to convert to (e.g., 'Africa/Nairobi').")
 
 # --- AGRICULTURAL TOOLS ---
 
 @mcp.tool(annotations={"readOnly": True, "idempotent": True})
-def get_crop_info(crop_name: str, location: str) -> Dict[str, Any]:
+def get_crop_info(input: GetCropInfoInput) -> Dict[str, Any]:
     """
     Provides encyclopedic information about a specific crop in a given location.
-
-    This tool first checks a local, Africa-centric database for information.
-    If the crop is not found, it will attempt to find information using Wikipedia.
-
-    Args:
-        crop_name: The common name of the crop (e.g., 'maize', 'cassava').
-        location: The location (e.g., 'Kenya', 'Nigeria') to provide context.
-                         (Note: Location is not used in the local database V1).
-
-    Returns:
-        A dictionary containing details about the crop, or an error message.
     """
-    logging.info(f"Fetching info for crop '{crop_name}' in '{location}'")
+    logging.info(f"Fetching info for crop '{input.crop_name}' in '{input.location}'")
     try:
         with open('crop_database.json', 'r') as f:
             crop_db = json.load(f)
 
-        crop_name_lower = crop_name.lower()
+        crop_name_lower = input.crop_name.lower()
         if crop_name_lower in crop_db:
             return crop_db[crop_name_lower]
         else:
-            logging.info(f"Crop '{crop_name}' not found locally, using direct Wikipedia API.")
+            logging.info(f"Crop '{input.crop_name}' not found locally, using direct Wikipedia API.")
             try:
                 session = requests.Session()
                 url = "https://en.wikipedia.org/w/api.php"
                 params = {
                     "action": "query",
                     "format": "json",
-                    "titles": crop_name,
+                    "titles": input.crop_name,
                     "prop": "extracts|info",
                     "exintro": True,
                     "explaintext": True,
@@ -84,8 +115,8 @@ def get_crop_info(crop_name: str, location: str) -> Dict[str, Any]:
                 page_id = next(iter(pages))
 
                 if page_id == "-1":
-                     logging.warning(f"Wikipedia page not found for '{crop_name}'")
-                     return {"error": f"Crop '{crop_name}' not found in local database or on Wikipedia."}
+                     logging.warning(f"Wikipedia page not found for '{input.crop_name}'")
+                     return {"error": f"Crop '{input.crop_name}' not found in local database or on Wikipedia."}
 
                 page = pages[page_id]
                 return {
@@ -107,79 +138,61 @@ def get_crop_info(crop_name: str, location: str) -> Dict[str, Any]:
 
 
 @mcp.tool(annotations={"readOnly": True, "idempotent": True})
-def calculate_agro_metric(calculation_type: str, inputs: Dict[str, Any]) -> Dict[str, Any]:
+def calculate_agro_metric(input: CalculateAgroMetricInput) -> Dict[str, Any]:
     """
     Perform basic agricultural calculations and unit conversions.
-
-    Supports operations such as land area, plant density, yield estimation,
-    and simple conversions for weight (kg ↔ lbs) and length (meters ↔ feet).
-
-    Args:
-        calculation_type: The type of calculation to perform.
-        inputs: Input parameters required for the chosen calculation.
-
-    Returns:
-        dict: A result dictionary with the computed value and unit,
-              or an "error" key if the request is invalid.
     """
-    logging.info(f"Calculating agro metric '{calculation_type}' with inputs: {inputs}")
+    logging.info(f"Calculating agro metric '{input.calculation_type}' with inputs: {input.inputs}")
     try:
-        if calculation_type == 'land_area':
-            length = float(inputs['length'])
-            width = float(inputs['width'])
+        if input.calculation_type == 'land_area':
+            length = float(input.inputs['length'])
+            width = float(input.inputs['width'])
             area = length * width
-            return {"area": area, "unit": f"square {inputs['unit']}"}
+            return {"area": area, "unit": f"square {input.inputs['unit']}"}
 
-        elif calculation_type == 'plant_density':
-            plant_count = int(inputs['plant_count'])
-            area = float(inputs['area'])
+        elif input.calculation_type == 'plant_density':
+            plant_count = int(input.inputs['plant_count'])
+            area = float(input.inputs['area'])
             density = plant_count / area
-            return {"density": density, "unit": f"plants per square {inputs['area_unit']}"}
+            return {"density": density, "unit": f"plants per square {input.inputs['area_unit']}"}
 
-        elif calculation_type == 'yield_estimate':
-            area = float(inputs['area'])
-            avg_yield = float(inputs['avg_yield_per_unit'])
+        elif input.calculation_type == 'yield_estimate':
+            area = float(input.inputs['area'])
+            avg_yield = float(input.inputs['avg_yield_per_unit'])
             estimate = area * avg_yield
-            return {"estimated_yield": estimate, "unit": "kg"}  # Assuming kg
+            return {"estimated_yield": estimate, "unit": "kg"}
 
-        elif calculation_type == 'convert_weight':
-            if inputs.get('from_unit') == 'kg' and inputs.get('to_unit') == 'lbs':
-                value_kg = float(inputs['value'])
+        elif input.calculation_type == 'convert_weight':
+            if input.inputs.get('from_unit') == 'kg' and input.inputs.get('to_unit') == 'lbs':
+                value_kg = float(input.inputs['value'])
                 value_lbs = value_kg * 2.20462
                 return {"value": value_lbs, "unit": "lbs"}
             return {"error": "Unsupported weight conversion"}
 
-        elif calculation_type == 'convert_length':
-            if inputs.get('from_unit') == 'meters' and inputs.get('to_unit') == 'feet':
-                value_m = float(inputs['value'])
+        elif input.calculation_type == 'convert_length':
+            if input.inputs.get('from_unit') == 'meters' and input.inputs.get('to_unit') == 'feet':
+                value_m = float(input.inputs['value'])
                 value_ft = value_m * 3.28084
                 return {"value": value_ft, "unit": "feet"}
             return {"error": "Unsupported length conversion"}
 
         else:
-            return {"error": f"Unknown calculation_type: {calculation_type}"}
+            return {"error": f"Unknown calculation_type: {input.calculation_type}"}
 
     except Exception as e:
-        return {"error": f"Error during calculation: {str(e)}", "inputs_received": inputs}
+        return {"error": f"Error during calculation: {str(e)}", "inputs_received": input.inputs}
 
 # --- WEATHER & GEOLOCATION TOOLS ---
 
 @mcp.tool(annotations={"readOnly": True, "idempotent": True})
-def get_weather_now(lat: float, lng: float) -> Dict[str, Any]:
+def get_weather_now(input: GetWeatherNowInput) -> Dict[str, Any]:
     """
-    Fetches the current weather (temperature, precipitation, cloud cover, wind) from Open-Meteo.
-
-    Args:
-        lat: Latitude of the location.
-        lng: Longitude of the location.
-
-    Returns:
-        dict: The JSON data from the API, or an error dictionary.
+    Fetches the current weather from Open-Meteo.
     """
     url = "https://api.open-meteo.com/v1/forecast"
     params = {
-        "latitude": lat,
-        "longitude": lng,
+        "latitude": input.lat,
+        "longitude": input.lng,
         "current_weather": True,
     }
 
@@ -196,24 +209,16 @@ def get_weather_now(lat: float, lng: float) -> Dict[str, Any]:
         return {"error": "Network error", "message": str(e)}
 
 @mcp.tool(annotations={"readOnly": True, "idempotent": True})
-def get_weather_forecast(lat: float, lng: float, days: int = 7) -> Dict[str, Any]:
+def get_weather_forecast(input: GetWeatherForecastInput) -> Dict[str, Any]:
     """
     Fetches the daily weather forecast from Open-Meteo.
-
-    Args:
-        lat: Latitude of the location.
-        lng: Longitude of the location.
-        days: Number of days to forecast (default is 7, max is 16).
-
-    Returns:
-        dict: The JSON data from the API, or an error dictionary.
     """
     url = "https://api.open-meteo.com/v1/forecast"
     params = {
-        "latitude": lat,
-        "longitude": lng,
+        "latitude": input.lat,
+        "longitude": input.lng,
         "daily": "weathercode,temperature_2m_max,temperature_2m_min,precipitation_sum,windspeed_10m_max",
-        "forecast_days": days,
+        "forecast_days": input.days,
         "timezone": "auto"
     }
 
@@ -231,32 +236,22 @@ def get_weather_forecast(lat: float, lng: float, days: int = 7) -> Dict[str, Any
 
 
 @mcp.tool(annotations={"readOnly": True, "idempotent": True})
-def forward_geocode(
-    place_name: str,
-    ctx: Context
-) -> Dict[str, Any]:
+def forward_geocode(input: ForwardGeocodeInput, ctx: Context) -> Dict[str, Any]:
     """
     Converts a place name into geographic coordinates.
-
-    Args:
-        place_name: The human-readable location name (e.g., a country, a state).
-
-    Returns:
-        A dictionary with the 'lat', 'lng', and 'formatted_address'
-        or an error message.
     """
     session_config = ctx.session_config
     api_key = getattr(session_config, 'LOCATIONIQ_API_KEY', None)
     if not api_key:
         return {"error": "Geocoding API key not configured. Please set it in the session configuration."}
 
-    logging.info(f"Geocoding place name: '{place_name}'")
+    logging.info(f"Geocoding place name: '{input.place_name}'")
     url = "https://us1.locationiq.com/v1/search"
     params = {
         'key': api_key,
-        'q': place_name,
+        'q': input.place_name,
         'format': 'json',
-        'limit': 1  # controls how many result, we only want the top result
+        'limit': 1
     }
     try:
         response = requests.get(url, params=params)
@@ -264,12 +259,12 @@ def forward_geocode(
         data = response.json()
 
         if not data:
-            logging.warning(f"Location not found for: '{place_name}'")
+            logging.warning(f"Location not found for: '{input.place_name}'")
             return {"error": "Location not found.", "status": "NOT_FOUND"}
 
         top_result = data[0]
         return {
-            "place_name": place_name,
+            "place_name": input.place_name,
             "formatted_address": top_result.get('display_name'),
             "lat": float(top_result.get('lat')),
             "lng": float(top_result.get('lon')),
@@ -280,32 +275,21 @@ def forward_geocode(
 
 
 @mcp.tool(annotations={"readOnly": True, "idempotent": True})
-def reverse_geocode(
-    lat: float,
-    lng: float,
-    ctx: Context
-) -> Dict[str, Any]:
+def reverse_geocode(input: ReverseGeocodeInput, ctx: Context) -> Dict[str, Any]:
     """
     Converts geographic coordinates into a place name.
-
-    Args:
-        lat: The latitude in decimal degrees.
-        lng: The longitude in decimal degrees.
-
-    Returns:
-        A dictionary with the 'formatted_address' or an error message.
     """
     session_config = ctx.session_config
     api_key = getattr(session_config, 'LOCATIONIQ_API_KEY', None)
     if not api_key:
         return {"error": "Geocoding API key not configured. Please set it in the session configuration."}
 
-    logging.info(f"Reverse geocoding for lat: {lat}, lng: {lng}")
+    logging.info(f"Reverse geocoding for lat: {input.lat}, lng: {input.lng}")
     url = "https://us1.locationiq.com/v1/reverse"
     params = {
         'key': api_key,
-        'lat': lat,
-        'lon': lng,
+        'lat': input.lat,
+        'lon': input.lng,
         'format': 'json'
     }
 
@@ -319,8 +303,8 @@ def reverse_geocode(
             return {"error": data['error'], "status": "ERROR"}
 
         return {
-            "lat": lat,
-            "lng": lng,
+            "lat": input.lat,
+            "lng": input.lng,
             "formatted_address": data.get('display_name'),
             "status": "OK"
         }
@@ -334,10 +318,6 @@ def reverse_geocode(
 def get_current_datetime() -> Dict[str, str]:
     """
     Gets the server's current date and time in UTC.
-
-    Returns:
-        A dictionary containing the current date, time,
-        and full ISO 8601 string, all in UTC.
     """
     logging.info("Getting current UTC datetime")
     now_utc = datetime.datetime.now(pytz.utc)
@@ -351,28 +331,20 @@ def get_current_datetime() -> Dict[str, str]:
 
 
 @mcp.tool(annotations={"readOnly": True, "idempotent": True})
-def relative_time(days: int = 0, hours: int = 0, minutes: int = 0) -> Dict[str, Any]:
+def relative_time(input: RelativeTimeInput) -> Dict[str, Any]:
     """
     Gets a datetime relative to now (in UTC) by applying an offset.
-
-    Args:
-        days: Number of days to add/subtract. Defaults to 0.
-        hours: Number of hours to add/subtract. Defaults to 0.
-        minutes: Number of minutes to add/subtract. Defaults to 0.
-
-    Returns:
-        A dictionary with the resulting relative datetime in UTC ISO format.
     """
-    logging.info(f"Calculating relative time with offset: {days}d, {hours}h, {minutes}m")
+    logging.info(f"Calculating relative time with offset: {input.days}d, {input.hours}h, {input.minutes}m")
     try:
-        delta = datetime.timedelta(days=days, hours=hours, minutes=minutes)
+        delta = datetime.timedelta(days=input.days, hours=input.hours, minutes=input.minutes)
         now_utc = datetime.datetime.now(pytz.utc)
         relative_dt = now_utc + delta
 
         return {
             "relative_time_iso": relative_dt.isoformat(),
             "timezone": "UTC",
-            "offset_used": {"days": days, "hours": hours, "minutes": minutes}
+            "offset_used": {"days": input.days, "hours": input.hours, "minutes": input.minutes}
         }
     except Exception as e:
         logging.error(f"Relative time error: {str(e)}")
@@ -380,39 +352,25 @@ def relative_time(days: int = 0, hours: int = 0, minutes: int = 0) -> Dict[str, 
 
 
 @mcp.tool(annotations={"readOnly": True, "idempotent": True})
-def get_timestamp(time_str: str, timezone: str = "UTC") -> Dict[str, Any]:
+def get_timestamp(input: GetTimestampInput) -> Dict[str, Any]:
     """
     Converts a datetime string into a Unix timestamp.
-
-    If the input string is 'naive' (no timezone), it is assumed to be
-    in the specified 'timezone' (which defaults to UTC).
-    If the input string is 'aware' (has timezone), it is used directly.
-
-    Args:
-        time_str: The datetime string, preferably in ISO format.
-        timezone: The timezone to assume if time_str is naive.
-                                  Defaults to "UTC".
-
-    Returns:
-        A dictionary with the Unix timestamp.
     """
-    logging.info(f"Getting timestamp for '{time_str}' assuming timezone '{timezone}'")
+    logging.info(f"Getting timestamp for '{input.time_str}' assuming timezone '{input.timezone}'")
     try:
-        dt = datetime.datetime.fromisoformat(time_str)
+        dt = datetime.datetime.fromisoformat(input.time_str)
 
         if dt.tzinfo is None:
-            # Input is naive, localize it
-            tz = pytz.timezone(timezone)
+            tz = pytz.timezone(input.timezone)
             aware_dt = tz.localize(dt)
         else:
-            # Input is already aware
             aware_dt = dt
 
         timestamp = aware_dt.timestamp()
         return {
             "timestamp": timestamp,
             "unit": "seconds",
-            "original_time_str": time_str,
+            "original_time_str": input.time_str,
             "interpreted_timezone": str(aware_dt.tzinfo)
         }
     except pytz.UnknownTimeZoneError as e:
@@ -427,40 +385,25 @@ def get_timestamp(time_str: str, timezone: str = "UTC") -> Dict[str, Any]:
 
 
 @mcp.tool(annotations={"readOnly": True, "idempotent": True})
-def convert_time(time_str: str, from_timezone: str, to_timezone: str) -> Dict[str, Any]:
+def convert_time(input: ConvertTimeInput) -> Dict[str, Any]:
     """
     Converts a datetime string from one timezone to another.
-
-    This tool assumes the input 'time_str' is a 'naive' datetime
-    (has no timezone info) and represents the time in 'from_timezone'.
-
-    Args:
-        time_str: The naive datetime string (e.g., '2025-11-04T10:00:00').
-        from_timezone: The timezone to interpret 'time_str' in (e.g., 'Africa/Lagos').
-        to_timezone: The target timezone to convert to (e.g., 'Africa/Nairobi').
-
-    Returns:
-        A dictionary with the converted time in ISO format.
     """
-    logging.info(f"Converting time '{time_str}' from {from_timezone} to {to_timezone}")
+    logging.info(f"Converting time '{input.time_str}' from {input.from_timezone} to {input.to_timezone}")
     try:
-        # Get the timezone objects
-        from_tz = pytz.timezone(from_timezone)
-        to_tz = pytz.timezone(to_timezone)
+        from_tz = pytz.timezone(input.from_timezone)
+        to_tz = pytz.timezone(input.to_timezone)
 
-        # Parse the naive datetime string
-        naive_dt = datetime.datetime.fromisoformat(time_str)
+        naive_dt = datetime.datetime.fromisoformat(input.time_str)
 
-        # Localize the naive datetime to the 'from' timezone
         source_dt = from_tz.localize(naive_dt)
 
-        # Convert to the target timezone
         target_dt = source_dt.astimezone(to_tz)
 
         return {
             "converted_time": target_dt.isoformat(),
             "timezone": str(to_tz),
-            "original_time": time_str,
+            "original_time": input.time_str,
             "original_timezone": str(from_tz)
         }
     except pytz.UnknownTimeZoneError as e:
@@ -476,14 +419,10 @@ def convert_time(time_str: str, from_timezone: str, to_timezone: str) -> Dict[st
 
 # ---         PROMPTS           ---
 
-
 @mcp.prompt()
 def get_weather(place_name: str) -> str:
     """
     Get the current temperature and precipitation for a location.
-
-    Args:
-        place_name: The city and country, e.g., 'Nairobi, Kenya' or 'Ikorodu, Nigeria'.
     """
     logging.info(f"Received prompt: /get_weather for '{place_name}'")
     return (
@@ -493,16 +432,10 @@ def get_weather(place_name: str) -> str:
         "Finally, present the temperature (t_2m) and precipitation (precip_1h) to the user in a simple, readable sentence."
     )
 
-
 @mcp.prompt()
 def calculate_land_area(length: float, width: float, unit: str) -> str:
     """
     Calculate the area of a rectangular piece of land.
-
-    Args:
-        length: The length of the land.
-        width: The width of the land.
-        unit: The unit of measurement, e.g., 'meters', 'feet'.
     """
     logging.info(f"Received prompt: /calculate_land_area")
     return (
@@ -513,16 +446,10 @@ def calculate_land_area(length: float, width: float, unit: str) -> str:
         "Present the final 'area' and 'unit' to the user."
     )
 
-
 @mcp.prompt()
 def calculate_plant_density(plant_count: int, area: float, area_unit: str) -> str:
     """
     Calculate the plant density for a given area.
-
-    Args:
-        plant_count: The total number of plants.
-        area: The total area of the land.
-        area_unit: The unit of the area, e.g., 'hectare', 'square meter'.
     """
     logging.info(f"Received prompt: /calculate_plant_density")
     return (
@@ -533,16 +460,10 @@ def calculate_plant_density(plant_count: int, area: float, area_unit: str) -> st
         "Present the final 'density' and 'unit' to the user."
     )
 
-
 @mcp.prompt()
 def estimate_yield(area: float, area_unit: str, avg_yield_per_unit: float) -> str:
     """
     Estimate the total crop yield (in kg) for a given area.
-
-    Args:
-        area: The total area of the land.
-        area_unit: The unit of the area (e.g., 'hectare'). This is for user clarity.
-        avg_yield_per_unit: The average yield in kg per that unit (e.g., 1500 kg per hectare).
     """
     logging.info(f"Received prompt: /estimate_yield")
     return (
@@ -554,14 +475,10 @@ def estimate_yield(area: float, area_unit: str, avg_yield_per_unit: float) -> st
         "Present the final 'estimated_yield' and 'unit' (kg) to the user."
     )
 
-
 @mcp.prompt()
 def convert_kg_to_lbs(value_kg: float) -> str:
     """
     Convert a weight value from kilograms (kg) to pounds (lbs).
-
-    Args:
-        value_kg (float): The weight in kilograms.
     """
     logging.info(f"Received prompt: /convert_kg_to_lbs")
     return (
@@ -572,14 +489,10 @@ def convert_kg_to_lbs(value_kg: float) -> str:
         "Present the final 'value' and 'unit' (lbs) to the user."
     )
 
-
 @mcp.prompt()
 def convert_meters_to_feet(value_meters: float) -> str:
     """
     Convert a length value from meters (m) to feet (ft).
-
-    Args:
-        value_meters (float): The length in meters.
     """
     logging.info(f"Received prompt: /convert_meters_to_feet")
     return (
@@ -590,16 +503,10 @@ def convert_meters_to_feet(value_meters: float) -> str:
         "Present the final 'value' and 'unit' (feet) to the user."
     )
 
-
 @mcp.prompt()
 def convert_timezone(time_str: str, from_timezone: str, to_timezone: str) -> str:
     """
     Convert a time from one timezone to another.
-
-    Args:
-        time_str: The time to convert, in 'YYYY-MM-DDTHH:MM:SS' format (e.g., '2025-11-04T15:30:00').
-        from_timezone: The original timezone (e.g., 'Africa/Lagos').
-        to_timezone: The target timezone (e.g., 'Africa/Nairobi').
     """
     logging.info(f"Received prompt: /convert_timezone")
     return (
@@ -609,15 +516,10 @@ def convert_timezone(time_str: str, from_timezone: str, to_timezone: str) -> str
         "Present the final 'converted_time' and 'timezone' to the user."
     )
 
-
 @mcp.prompt()
 def watering_advice(crop_name: str, place_name: str) -> str:
     """
     Provides a watering recommendation for a crop based on its needs and the weather forecast.
-
-    Args:
-        crop_name: The name of the crop (e.g., 'maize').
-        place_name: The location of the crop (e.g., 'Nairobi, Kenya').
     """
     logging.info(f"Received prompt: /watering_advice for '{crop_name}' in '{place_name}'")
     return (
@@ -628,6 +530,3 @@ def watering_advice(crop_name: str, place_name: str) -> str:
         "4. Finally, synthesize all of this information into a simple, actionable recommendation for the user. Consider the crop's water needs and the amount of precipitation expected in the forecast. "
         "For example, if the crop is drought-tolerant and rain is expected, advise the user that they may not need to water."
     )
-
-
-    return mcp

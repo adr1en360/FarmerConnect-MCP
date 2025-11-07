@@ -1,1 +1,1 @@
-server: farmerconnect_mcp.server:create_server
+runtime: python
