@@ -44,8 +44,8 @@ def get_crop_info(crop_name: str, location: str) -> Dict[str, Any]:
     If the crop is not found, it will attempt to find information using Wikipedia.
 
     Args:
-        crop_name (str): The common name of the crop (e.g., 'maize', 'cassava').
-        location (str): The location (e.g., 'Kenya', 'Nigeria') to provide context.
+        crop_name: The common name of the crop (e.g., 'maize', 'cassava').
+        location: The location (e.g., 'Kenya', 'Nigeria') to provide context.
                          (Note: Location is not used in the local database V1).
 
     Returns:
@@ -115,8 +115,8 @@ def calculate_agro_metric(calculation_type: str, inputs: Dict[str, Any]) -> Dict
     and simple conversions for weight (kg ↔ lbs) and length (meters ↔ feet).
 
     Args:
-        calculation_type (str): The type of calculation to perform.
-        inputs (dict): Input parameters required for the chosen calculation.
+        calculation_type: The type of calculation to perform.
+        inputs: Input parameters required for the chosen calculation.
 
     Returns:
         dict: A result dictionary with the computed value and unit,
@@ -170,8 +170,8 @@ def get_weather_now(lat: float, lng: float) -> Dict[str, Any]:
     Fetches the current weather (temperature, precipitation, cloud cover, wind) from Open-Meteo.
 
     Args:
-        lat (float): Latitude
-        lng (float): Longitude
+        lat: Latitude of the location.
+        lng: Longitude of the location.
 
     Returns:
         dict: The JSON data from the API, or an error dictionary.
@@ -195,15 +195,15 @@ def get_weather_now(lat: float, lng: float) -> Dict[str, Any]:
         logging.error(f"Network error on weather request: {str(e)}")
         return {"error": "Network error", "message": str(e)}
 
-@m-cp.tool(annotations={"readOnly": True, "idempotent": True})
+@mcp.tool(annotations={"readOnly": True, "idempotent": True})
 def get_weather_forecast(lat: float, lng: float, days: int = 7) -> Dict[str, Any]:
     """
     Fetches the daily weather forecast from Open-Meteo.
 
     Args:
-        lat (float): Latitude
-        lng (float): Longitude
-        days (int): Number of days to forecast (default is 7, max is 16).
+        lat: Latitude of the location.
+        lng: Longitude of the location.
+        days: Number of days to forecast (default is 7, max is 16).
 
     Returns:
         dict: The JSON data from the API, or an error dictionary.
@@ -356,9 +356,9 @@ def relative_time(days: int = 0, hours: int = 0, minutes: int = 0) -> Dict[str, 
     Gets a datetime relative to now (in UTC) by applying an offset.
 
     Args:
-        days (int, optional): Number of days to add/subtract. Defaults to 0.
-        hours (int, optional): Number of hours to add/subtract. Defaults to 0.
-        minutes (int, optional): Number of minutes to add/subtract. Defaults to 0.
+        days: Number of days to add/subtract. Defaults to 0.
+        hours: Number of hours to add/subtract. Defaults to 0.
+        minutes: Number of minutes to add/subtract. Defaults to 0.
 
     Returns:
         A dictionary with the resulting relative datetime in UTC ISO format.
@@ -389,8 +389,8 @@ def get_timestamp(time_str: str, timezone: str = "UTC") -> Dict[str, Any]:
     If the input string is 'aware' (has timezone), it is used directly.
 
     Args:
-        time_str (str): The datetime string, preferably in ISO format.
-        timezone (str, optional): The timezone to assume if time_str is naive.
+        time_str: The datetime string, preferably in ISO format.
+        timezone: The timezone to assume if time_str is naive.
                                   Defaults to "UTC".
 
     Returns:
@@ -435,9 +435,9 @@ def convert_time(time_str: str, from_timezone: str, to_timezone: str) -> Dict[st
     (has no timezone info) and represents the time in 'from_timezone'.
 
     Args:
-        time_str (str): The naive datetime string (e.g., '2025-11-04T10:00:00').
-        from_timezone (str): The timezone to interpret 'time_str' in (e.g., 'Africa/Lagos').
-        to_timezone (str): The target timezone to convert to (e.g., 'Africa/Nairobi').
+        time_str: The naive datetime string (e.g., '2025-11-04T10:00:00').
+        from_timezone: The timezone to interpret 'time_str' in (e.g., 'Africa/Lagos').
+        to_timezone: The target timezone to convert to (e.g., 'Africa/Nairobi').
 
     Returns:
         A dictionary with the converted time in ISO format.
@@ -540,9 +540,9 @@ def estimate_yield(area: float, area_unit: str, avg_yield_per_unit: float) -> st
     Estimate the total crop yield (in kg) for a given area.
 
     Args:
-        area (float): The total area of the land.
-        area_unit (str): The unit of the area (e.g., 'hectare'). This is for user clarity.
-        avg_yield_per_unit (float): The average yield in kg per that unit (e.g., 1500 kg per hectare).
+        area: The total area of the land.
+        area_unit: The unit of the area (e.g., 'hectare'). This is for user clarity.
+        avg_yield_per_unit: The average yield in kg per that unit (e.g., 1500 kg per hectare).
     """
     logging.info(f"Received prompt: /estimate_yield")
     return (
@@ -616,8 +616,8 @@ def watering_advice(crop_name: str, place_name: str) -> str:
     Provides a watering recommendation for a crop based on its needs and the weather forecast.
 
     Args:
-        crop_name (str): The name of the crop (e.g., 'maize').
-        place_name (str): The location of the crop (e.g., 'Nairobi, Kenya').
+        crop_name: The name of the crop (e.g., 'maize').
+        place_name: The location of the crop (e.g., 'Nairobi, Kenya').
     """
     logging.info(f"Received prompt: /watering_advice for '{crop_name}' in '{place_name}'")
     return (
