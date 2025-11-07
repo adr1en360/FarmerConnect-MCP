@@ -1,1 +1,2 @@
-server: farmerconnect_mcp.server:create_server
+runtime: python
+startCommand: mcp serve src.farmerconnect_mcp.server:create_server
