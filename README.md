@@ -1,6 +1,13 @@
 # FarmerConnect MCP
 
+[![smithery badge](https://smithery.ai/badge/@adr1en360/farmerconnect-mcp)](https://smithery.ai/server/@adr1en360/farmerconnect-mcp)
+[![Hosted on Smithery](https://img.shields.io/badge/Hosted%20on-Smithery-0047BB?style=flat)](https://smithery.ai/)
+
 A Model Context Protocol (MCP) service that provides agricultural calculations and location-based weather data for AI agents to assist farmers.
+
+## Hosted on Smithery
+
+This MCP is proudly hosted on the Smithery platform, which simplifies the deployment and management of MCP services.
 
 ## Features
 
@@ -14,49 +21,48 @@ A Model Context Protocol (MCP) service that provides agricultural calculations a
   - Current weather data (temperature and precipitation)
   - Location-based weather information
 
-- **Crop Information**
-  - Get encyclopedic information about a crop.
-
 - **Geolocation Services**
   - Forward geocoding (place name to coordinates)
   - Reverse geocoding (coordinates to place name)
   - Location caching for improved performance
 
-## Installation
-
-```bash
-# Clone the repository
-git clone https://github.com/yourusername/FarmerConnect-MCP.git
-cd FarmerConnect-MCP
-
-# Create and activate virtual environment
-python -m venv env
-.\env\Scripts\activate  # Windows
-
-# Install dependencies
-pip install -r requirements.txt
-```
-
-## Configuration
-
-Create a `.env` file in the root directory with the following variables:
-
-```env
-LOCATIONIQ_API_KEY=your_locationiq_api_key
-```
-
 ## Usage
 
-Start the MCP server:
+This MCP is designed to be used with AI agents on the Smithery platform. To use it, you will need to:
 
-```bash
-python main.py
-```
+1.  **Deploy the MCP on Smithery:** Follow the Smithery documentation to deploy this repository as an MCP service.
+2.  **Connect your AI agent:** Once deployed, you can connect your AI agent to the MCP endpoint provided by Smithery.
 
 ### Available Tools
 
 #### 1. `calculate_agro_metric`
-Performs basic agricultural calculations (land area, plant density, and yield estimate) and unit conversions (weight and length).
+Performs basic agricultural calculations and unit conversions.
+
+- **`calculation_type`** (str): The type of calculation to perform.
+  - `land_area`: Calculates the area of a rectangular plot of land.
+    - **`inputs`**:
+      - `length` (float): The length of the land.
+      - `width` (float): The width of the land.
+      - `unit` (str): The unit of measurement (e.g., "meters").
+  - `plant_density`: Calculates the number of plants per unit area.
+    - **`inputs`**:
+      - `plant_count` (int): The total number of plants.
+      - `area` (float): The total area of the land.
+      - `area_unit` (str): The unit of area (e.g., "hectare").
+  - `yield_estimate`: Estimates the total yield from a given area.
+    - **`inputs`**:
+      - `area` (float): The total area of the land.
+      - `avg_yield_per_unit` (float): The average yield per unit of area.
+  - `convert_weight`: Converts weight between kilograms and pounds.
+    - **`inputs`**:
+      - `value` (float): The value to convert.
+      - `from_unit` (str): The starting unit (`kg` or `lbs`).
+      - `to_unit` (str): The target unit (`kg` or `lbs`).
+  - `convert_length`: Converts length between meters and feet.
+    - **`inputs`**:
+      - `value` (float): The value to convert.
+      - `from_unit` (str): The starting unit (`meters` or `feet`).
+      - `to_unit` (str): The target unit (`meters` or `feet`).
 
 #### 2. `get_weather_now`
 Fetches the current weather (temperature and precipitation) for a given location.
@@ -78,17 +84,10 @@ Converts geographic coordinates into a human-readable place name.
 #### 5. `get_current_datetime`
 Gets the server's current date and time.
 
-#### 6. `get_crop_info`
-Provides encyclopedic information about a specific crop in a given location.
-
-- **`crop_name`** (str): The common name of the crop (e.g., 'maize', 'cassava').
-- **`location`** (str): The location (e.g., 'Kenya', 'Nigeria') to provide context.
-
 ## API Dependencies
 
 - Open-Meteo API (weather data)
 - LocationIQ API (geocoding services)
-- Wikipedia API (for crop information)
 
 ## Caching
 
