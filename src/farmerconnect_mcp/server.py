@@ -17,11 +17,13 @@ class ConfigSchema(BaseModel):
         env="LOCATIONIQ_API_KEY"
     )
 
+logging.basicConfig(level=logging.INFO)
+
+mcp = FastMCP("farmerconnect-mcp")
+
 @smithery.server(config_schema=ConfigSchema)
 def create_server():
-    mcp = FastMCP("farmerconnect-mcp")
-
-    logging.basicConfig(level=logging.INFO)
+    return mcp
 
 requests_cache.install_cache(
     'location_cache',
