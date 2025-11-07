@@ -561,7 +561,7 @@ def convert_kg_to_lbs(value_kg: float) -> str:
     Convert a weight value from kilograms (kg) to pounds (lbs).
 
     Args:
-        value_kg: The weight in kilograms.
+        value_kg (float): The weight in kilograms.
     """
     logging.info(f"Received prompt: /convert_kg_to_lbs")
     return (
@@ -579,7 +579,7 @@ def convert_meters_to_feet(value_meters: float) -> str:
     Convert a length value from meters (m) to feet (ft).
 
     Args:
-        value_meters: The length in meters.
+        value_meters (float): The length in meters.
     """
     logging.info(f"Received prompt: /convert_meters_to_feet")
     return (
