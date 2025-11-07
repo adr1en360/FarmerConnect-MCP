@@ -23,17 +23,16 @@ mcp = FastMCP("farmerconnect-mcp")
 
 @smithery.server(config_schema=ConfigSchema)
 def create_server():
+    requests_cache.install_cache(
+        'location_cache',
+        backend='sqlite',
+        urls_expire_after={
+            'us1.locationiq.com': 2629746,
+            'default': 0
+        },
+        allowable_methods=['GET']
+    )
     return mcp
-
-requests_cache.install_cache(
-    'location_cache',
-    backend='sqlite',
-    urls_expire_after={
-        'us1.locationiq.com': 2629746,
-        'default': 0
-    },
-    allowable_methods=['GET']
-)
 
 # --- Pydantic Input Models ---
 
