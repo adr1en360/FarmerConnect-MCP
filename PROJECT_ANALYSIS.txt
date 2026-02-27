@@ -1,0 +1,671 @@
+================================================================================
+  FARMERCONNECT-MCP — COMPLETE PROJECT ANALYSIS
+  Generated: 2026-02-27
+================================================================================
+
+TABLE OF CONTENTS
+-----------------
+  1. Project Overview
+  2. File & Directory Structure
+  3. How It Works (Architecture & Data Flow)
+  4. Tools Exposed (MCP API Surface)
+  5. Prompts Exposed (MCP Prompt Surface)
+  6. External Dependencies & APIs
+  7. Bugs & Broken Code
+  8. Bad Implementations & Design Problems
+  9. Security Concerns
+ 10. Needed Cleanup & Code Quality Issues
+ 11. Improvement Recommendations
+ 12. Summary Scorecard
+
+================================================================================
+  1. PROJECT OVERVIEW
+================================================================================
+
+FarmerConnect-MCP is a Python-based Model Context Protocol (MCP) server designed
+to assist AI agents in providing agricultural guidance to farmers. It wraps
+several third-party APIs and a local crop database into a set of callable "tools"
+and "prompts" that an MCP-compatible AI client (such as Claude) can invoke.
+
+The project targets African farmers (the crop database is explicitly Africa-centric)
+and provides:
+  - Encyclopedic crop information (local database + Wikipedia fallback)
+  - Agricultural calculations (area, density, yield, unit conversions)
+  - Real-time and forecast weather via Open-Meteo (free, no key required)
+  - Geocoding (place name ↔ coordinates) via LocationIQ (paid, key required)
+  - Time and timezone utilities
+
+Technology stack:
+  - Language:     Python 3.x (pyproject.toml claims >=3.14 — see Bug #1)
+  - Framework:    FastMCP (mcp[cli] package)
+  - HTTP:         requests + requests_cache
+  - Environment:  python-dotenv (declared wrong in pyproject.toml — see Bug #2)
+  - Time zones:   pytz
+  - Data:         crop_database.json (embedded JSON, 5 crops only)
+
+
+================================================================================
+  2. FILE & DIRECTORY STRUCTURE
+================================================================================
+
+FarmerConnect-MCP/
+├── main.py               — The entire server: tools, prompts, server entry point
+├── crop_database.json    — Local Africa-centric crop data (5 crops)
+├── usage_example.py      — Manual integration/demo script (not a test suite)
+├── pyproject.toml        — Project metadata and dependency declarations
+├── .env.example          — Template showing the one required env var
+├── .gitignore            — Standard Python gitignore + project-specific entries
+├── .python-version       — Pins Python to "3.14" (does not exist yet)
+├── README.md             — User-facing documentation
+└── LICENSE               — MIT License
+
+No subdirectories. No tests/ directory. No CI configuration (.github/ workflows).
+No requirements.txt (README incorrectly references one — see Bug #3).
+No Dockerfile or deployment configuration.
+
+Key observations:
+  - Everything lives in a single flat directory; no package structure.
+  - The entire application logic is in ONE file (main.py, 618 lines). No modules,
+    no separation of concerns, no layering.
+  - There is no formal test suite — only a demo script (usage_example.py) that
+    itself contains broken assertions (see Bug #4).
+
+
+================================================================================
+  3. HOW IT WORKS (ARCHITECTURE & DATA FLOW)
+================================================================================
+
+STARTUP SEQUENCE
+----------------
+When `python main.py` is run:
+  1. Python imports are resolved (datetime, json, logging, os, requests,
+     requests_cache, pytz, dotenv, mcp.server.fastmcp).
+  2. FastMCP("farmerconnect-mcp") server instance is created at module level.
+  3. Logging is configured at INFO level globally.
+  4. load_dotenv() reads `.env` and populates LOCATIONIQ_API_KEY.
+  5. requests_cache.install_cache() patches the `requests` library globally,
+     setting a 30-day SQLite cache for LocationIQ URLs, and 0-second (no) cache
+     for all other URLs.
+  6. All @mcp.tool() and @mcp.prompt() decorated functions are registered.
+  7. mcp.run(transport="stdio") blocks and begins serving MCP over stdin/stdout.
+
+COMMUNICATION MODEL
+-------------------
+The server communicates via MCP over stdio. An AI client (e.g., Claude Desktop)
+forks this process and communicates with it by writing/reading JSON-RPC messages
+on stdin/stdout. The server never listens on a network port.
+
+TOOL INVOCATION FLOW (example: watering_advice prompt chain)
+-------------------------------------------------------------
+  AI Client → sends prompt request "watering_advice"
+    → Server returns a string of instructions telling the AI what tools to call
+    AI Client → calls get_crop_info(crop_name, location)
+      → main.py opens crop_database.json
+      → If found: returns structured dict from JSON
+      → If not found: creates a NEW requests.Session(), calls Wikipedia API
+    AI Client → calls forward_geocode(place_name)
+      → main.py calls LocationIQ /v1/search via requests (cached 30 days)
+      → Returns lat, lng, formatted_address
+    AI Client → calls get_weather_forecast(lat, lng, days=3)
+      → main.py calls Open-Meteo /v1/forecast (NOT cached — 0 second TTL)
+      → Returns raw API JSON
+    AI Client synthesizes all results into a recommendation
+
+REQUEST CACHING
+---------------
+requests_cache is installed globally with:
+  - LocationIQ (us1.locationiq.com): 30-day SQLite cache ✓ Good
+  - Everything else: 0-second TTL (effectively no caching)
+
+This means:
+  - Open-Meteo weather calls are NEVER cached (potentially expensive on rate limits
+    or latency, though Open-Meteo is free and fast).
+  - Wikipedia API calls are NEVER cached — but they also bypass the cache entirely
+    because get_crop_info creates its own requests.Session() instance, which is
+    NOT patched by requests_cache.
+
+
+================================================================================
+  4. TOOLS EXPOSED (MCP API SURFACE)
+================================================================================
+
+TOOL 1: get_crop_info(crop_name: str, location: str)
+  Purpose:    Return growing information for a named crop.
+  Data path:  Local JSON → Wikipedia fallback
+  Local DB:   Only 5 crops: maize, cassava, yams, sorghum, millet
+  Return:     Nested dict with keys: planting, climate_and_soil, fertilizer,
+              pests_and_diseases, harvesting_and_storage, yield (local)
+              OR: {source, crop_name, summary, url} (Wikipedia)
+              OR: {error: str}
+
+TOOL 2: calculate_agro_metric(calculation_type: str, inputs: Dict[str, Any])
+  Purpose:    Perform agricultural calculations/conversions.
+  Types:
+    "land_area"      — requires: length, width, unit
+    "plant_density"  — requires: plant_count, area, area_unit
+    "yield_estimate" — requires: area, avg_yield_per_unit
+    "convert_weight" — only supports kg→lbs (not lbs→kg)
+    "convert_length" — only supports meters→feet (not feet→meters)
+
+TOOL 3: get_weather_now(lat: float, lng: float)
+  Purpose:    Fetch current weather from Open-Meteo.
+  Returns:    Raw Open-Meteo API JSON (entire response, no filtering/shaping)
+  Current_weather fields: time, temperature, windspeed, winddirection,
+                          weathercode (NOT precipitation — see Bug #5)
+
+TOOL 4: get_weather_forecast(lat: float, lng: float, days: int = 7)
+  Purpose:    Fetch daily weather forecast from Open-Meteo (up to 16 days).
+  Returns:    Raw Open-Meteo API JSON (entire response, no filtering/shaping)
+  Note:       days parameter is not validated (max=16 per API, but not enforced)
+
+TOOL 5: forward_geocode(place_name: str)
+  Purpose:    Convert a place name to lat/lng via LocationIQ.
+  Returns:    {place_name, formatted_address, lat, lng}
+  Caching:    Yes, 30-day SQLite cache
+
+TOOL 6: reverse_geocode(lat: float, lng: float)
+  Purpose:    Convert lat/lng to a place name via LocationIQ.
+  Returns:    {lat, lng, formatted_address, status}
+  Caching:    Yes, 30-day SQLite cache
+
+TOOL 7: get_current_datetime()
+  Purpose:    Return the server's current UTC date and time.
+  Returns:    {date, time, timezone, full_iso}
+
+TOOL 8: relative_time(days: int, hours: int, minutes: int)
+  Purpose:    Calculate a datetime offset from now (UTC).
+  Returns:    {relative_time_iso, timezone, offset_used}
+
+TOOL 9: get_timestamp(time_str: str, timezone: str = "UTC")
+  Purpose:    Convert an ISO datetime string to a Unix timestamp.
+  Returns:    {timestamp, unit, original_time_str, interpreted_timezone}
+
+TOOL 10: convert_time(time_str: str, from_timezone: str, to_timezone: str)
+  Purpose:    Convert a naive datetime string from one timezone to another.
+  Returns:    {converted_time, timezone, original_time, original_timezone}
+
+
+================================================================================
+  5. PROMPTS EXPOSED (MCP PROMPT SURFACE)
+================================================================================
+
+Prompts in MCP are pre-built instruction templates. When invoked, they return a
+string telling the AI client which tools to call and in what order. They do NOT
+directly call any tools themselves — the AI is responsible for executing the chain.
+
+PROMPT 1: get_weather(place_name: str)
+  Chain:  forward_geocode → get_weather_now
+  BUG:    Instructs AI to read fields "t_2m" and "precip_1h" — these field names
+          DO NOT EXIST in the Open-Meteo response (see Bug #5 for full detail).
+
+PROMPT 2: calculate_land_area(length, width, unit)
+  Chain:  calculate_agro_metric(calculation_type='land_area', ...)
+
+PROMPT 3: calculate_plant_density(plant_count, area, area_unit)
+  Chain:  calculate_agro_metric(calculation_type='plant_density', ...)
+
+PROMPT 4: estimate_yield(area, area_unit, avg_yield_per_unit)
+  Chain:  calculate_agro_metric(calculation_type='yield_estimate', ...)
+
+PROMPT 5: convert_kg_to_lbs(value_kg)
+  Chain:  calculate_agro_metric(calculation_type='convert_weight', ...)
+
+PROMPT 6: convert_meters_to_feet(value_meters)
+  Chain:  calculate_agro_metric(calculation_type='convert_length', ...)
+
+PROMPT 7: convert_timezone(time_str, from_timezone, to_timezone)
+  Chain:  convert_time(...)
+
+PROMPT 8: watering_advice(crop_name, place_name)
+  Chain:  get_crop_info → forward_geocode → get_weather_forecast
+  This is the most sophisticated prompt — a true multi-tool advisory chain.
+  It synthesizes crop water needs + weather forecast into a recommendation.
+
+
+================================================================================
+  6. EXTERNAL DEPENDENCIES & APIs
+================================================================================
+
+RUNTIME DEPENDENCIES (from pyproject.toml):
+  - mcp[cli] >= 1.20.0       — MCP server framework (FastMCP)
+  - requests >= 2.32.5       — HTTP client
+  - requests-cache >= 1.2.1  — Caching layer for requests
+  - pytz >= 2025.2           — Timezone database
+  - dotenv >= 0.9.9          — WRONG PACKAGE NAME (see Bug #2)
+
+EXTERNAL APIs:
+  1. Open-Meteo (https://api.open-meteo.com)
+     - Free, no API key required
+     - Used for: current weather, weather forecast
+     - Rate limit: generous (no auth = shared pool)
+     - Not cached by this project
+
+  2. LocationIQ (https://us1.locationiq.com)
+     - Requires API key (LOCATIONIQ_API_KEY env var)
+     - Used for: forward geocoding, reverse geocoding
+     - Rate limit: depends on plan (free tier: ~5,000 req/day)
+     - Cached for 30 days in SQLite (good)
+
+  3. Wikipedia API (https://en.wikipedia.org/w/api.php)
+     - Free, no API key required
+     - Used for: crop info fallback when not in local database
+     - Not cached by this project
+
+
+================================================================================
+  7. BUGS & BROKEN CODE
+================================================================================
+
+BUG #1 — IMPOSSIBLE PYTHON VERSION REQUIREMENT
+File: pyproject.toml, line 7
+  requires-python = ">=3.14"
+
+  Python 3.14 does not exist as of early 2026 (it is in alpha/pre-release).
+  This will prevent installation on any production Python environment and will
+  cause `pip install` or `uv sync` to fail immediately with a version mismatch
+  error on all currently-available Python releases (3.10, 3.11, 3.12, 3.13).
+  Should almost certainly be ">=3.10" or ">=3.11".
+
+BUG #2 — WRONG PACKAGE NAME IN DEPENDENCIES
+File: pyproject.toml, line 8
+  "dotenv>=0.9.9"
+
+  The package `dotenv` on PyPI is an ABANDONED, unrelated package (last released
+  in 2013). The correct package is `python-dotenv`. The import in main.py is
+  correct (`from dotenv import load_dotenv`) because `python-dotenv` installs
+  as the `dotenv` module — but any fresh `pip install` or `uv sync` will install
+  the wrong package and the import will fail at runtime.
+  Fix: change to "python-dotenv>=1.0.0"
+
+BUG #3 — README REFERENCES NON-EXISTENT requirements.txt
+File: README.md, line 35
+  pip install -r requirements.txt
+
+  There is no requirements.txt. The project uses pyproject.toml. This makes the
+  installation instructions completely broken for any new user following the README.
+  Fix: Replace with: `pip install -e .` or `uv sync`
+
+BUG #4 — BROKEN ASSERTION IN usage_example.py
+File: usage_example.py, line 17
+  assert "common_pests" in maize_info
+
+  The local database (crop_database.json) does NOT have a top-level "common_pests"
+  key. It has a nested structure:
+    maize_info["pests_and_diseases"]["common_pests"]
+  
+  Correct assertion: assert "pests_and_diseases" in maize_info
+  OR: assert "common_pests" in maize_info.get("pests_and_diseases", {})
+  
+  If anyone runs `python usage_example.py`, it will raise AssertionError on the
+  very first example, making the demo completely non-functional.
+
+BUG #5 — WRONG FIELD NAMES IN get_weather PROMPT
+File: main.py, lines 474-477
+  "present the temperature (t_2m) and precipitation (precip_1h) to the user"
+
+  The Open-Meteo API (when called with current_weather=True, as get_weather_now
+  does) returns a JSON object with this structure:
+    {
+      "current_weather": {
+        "time": "...",
+        "temperature": 22.5,        ← NOT "t_2m"
+        "windspeed": 12.1,
+        "winddirection": 180,
+        "weathercode": 1
+      }
+    }
+
+  There is NO "t_2m" field and NO "precip_1h" field in this response.
+  - "t_2m" and "precip_1h" are field names from the Meteomatics API — a completely
+    different weather provider not used by this project.
+  - Precipitation is NOT returned at all with current_weather=True; you would need
+    to request hourly or daily data separately.
+  
+  This means every time the AI follows the get_weather prompt, it will try to read
+  fields that don't exist and will produce incorrect or confusing output.
+
+BUG #6 — crop_database.json OPENED WITH A RELATIVE PATH
+File: main.py, line 50
+  with open('crop_database.json', 'r') as f:
+
+  This uses a RELATIVE path, which resolves relative to the CURRENT WORKING
+  DIRECTORY at runtime, not relative to the script's location. If the MCP server
+  is started from any directory other than the project root (e.g., from a client
+  config that sets a different working directory), this will throw a FileNotFoundError
+  and the tool will return the "Critical server error: Crop database is missing"
+  error on every call.
+  Fix:
+    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+    db_path = os.path.join(BASE_DIR, 'crop_database.json')
+    with open(db_path, 'r') as f: ...
+
+BUG #7 — CROP DATABASE RELOADED FROM DISK ON EVERY CALL
+File: main.py, lines 50-55 (inside get_crop_info)
+  with open('crop_database.json', 'r') as f:
+      crop_db = json.load(f)
+
+  The database is read and parsed on EVERY invocation of get_crop_info. Since this
+  is a static file that never changes at runtime, this is pure waste — unnecessary
+  disk I/O and JSON parsing overhead on every request.
+  Fix: Load the database once at startup into a module-level variable.
+
+
+================================================================================
+  8. BAD IMPLEMENTATIONS & DESIGN PROBLEMS
+================================================================================
+
+PROBLEM #1 — SINGLE-FILE ARCHITECTURE (618-line main.py)
+  Everything — tools, prompts, configuration, caching setup, server initialization
+  — is crammed into a single file. This makes the code hard to test, navigate, and
+  extend. Recommended structure:
+    farmerconnect_mcp/
+    ├── __init__.py
+    ├── server.py          (FastMCP instance, entry point)
+    ├── tools/
+    │   ├── crops.py       (get_crop_info)
+    │   ├── calculations.py (calculate_agro_metric)
+    │   ├── weather.py     (get_weather_now, get_weather_forecast)
+    │   ├── geocoding.py   (forward_geocode, reverse_geocode)
+    │   └── time_utils.py  (get_current_datetime, etc.)
+    ├── prompts/
+    │   └── advisors.py    (all prompt functions)
+    └── data/
+        └── crop_database.json
+
+PROBLEM #2 — NO INPUT VALIDATION IN calculate_agro_metric
+  All branches inside calculate_agro_metric access dict keys directly
+  (e.g., inputs['length'], inputs['width']) with no check that the key exists.
+  A missing key raises a KeyError, caught only by the outer bare `except Exception`
+  block, returning a generic error message that doesn't tell the caller which field
+  was missing. Each calculation_type should validate its required keys and return
+  a descriptive error listing the missing fields.
+
+PROBLEM #3 — ONE-DIRECTIONAL UNIT CONVERSIONS
+  calculate_agro_metric's convert_weight only supports kg→lbs (not lbs→kg).
+  convert_length only supports meters→feet (not feet→meters).
+  Any other combination returns {"error": "Unsupported weight/length conversion"},
+  which is silently returned — the user gets a confusing error without knowing why.
+  A bidirectional design or a clear list of supported conversions in the docstring
+  would improve this significantly.
+
+PROBLEM #4 — yield_estimate HARDCODES "kg" AS THE UNIT
+File: main.py, line 137
+  return {"estimated_yield": estimate, "unit": "kg"}  # Assuming kg
+
+  The comment "Assuming kg" tells us the developer was aware this is wrong.
+  avg_yield_per_unit could be in tons, pounds, bushels, etc. The unit is
+  determined by the caller and should be passed through, not hardcoded.
+  The prompt (estimate_yield in main.py line 536) says "The user's area unit
+  was '{area_unit}', but the calculation is based on the avg_yield_per_unit" —
+  this acknowledges the confusion but doesn't fix it.
+
+PROBLEM #5 — UNCACHED WIKIPEDIA REQUESTS + NEW SESSION PER CALL
+File: main.py, lines 59-93
+  session = requests.Session()  ← new session every call
+  response = session.get(url=url, ...)  ← bypasses requests_cache
+
+  Two separate issues:
+  (a) A new requests.Session() is created on every Wikipedia call. Session objects
+      are meant to be reused for connection pooling. This adds TCP connection
+      overhead every time.
+  (b) Because a new raw Session() is used instead of the patched `requests.get()`,
+      Wikipedia responses are never cached. The same crop (e.g., "Tomato") fetched
+      multiple times will hit the Wikipedia API every single time.
+
+PROBLEM #6 — WEATHER DATA NOT CACHED
+  Open-Meteo is called via bare `requests.get()`. While requests_cache IS applied
+  globally, the TTL for all non-LocationIQ URLs is 0 (no caching). Weather data
+  doesn't change second-by-second — a 10-15 minute cache would significantly
+  reduce redundant API calls for the same coordinates.
+
+PROBLEM #7 — location PARAMETER IN get_crop_info IS COMPLETELY UNUSED
+File: main.py, line 43 and line 54-55
+  The function signature accepts `location: str`, and the docstring even
+  acknowledges "(Note: Location is not used in the local database V1)".
+  But the location is not used in the Wikipedia fallback either, and it's never
+  used to filter or contextualize results. If the parameter doesn't do anything,
+  it should either be removed or implemented. Its presence is misleading.
+
+PROBLEM #8 — get_weather_now RETURNS RAW, UNFILTERED API RESPONSE
+File: main.py, lines 182-190
+  The entire Open-Meteo API JSON is returned to the AI client, including metadata
+  like "latitude", "longitude", "generationtime_ms", "utc_offset_seconds", etc.
+  This raw dump is verbose and forces the AI to parse unnecessary metadata.
+  Returning a filtered, clean dict (e.g., just temperature, windspeed, weathercode)
+  would be more useful and reduce token usage.
+
+PROBLEM #9 — LOGGING CONFIGURATION IS INADEQUATE
+File: main.py, line 14
+  logging.basicConfig(level=logging.INFO)
+
+  (a) The log level is set to INFO globally, but several diagnostic calls use
+      logging.debug() (e.g., lines 185, 219). These will NEVER appear. Either use
+      INFO for everything or make the level configurable via environment variable.
+  (b) Logs go to stderr by default with basicConfig, which may interfere with
+      MCP's stdio transport if not handled carefully (MCP uses stdin/stdout only
+      for protocol messages, and stderr is fine for logs, but this is not explicit).
+  (c) No log rotation, no structured logging, no log file configuration.
+
+PROBLEM #10 — pyproject.toml DESCRIPTION IS PLACEHOLDER
+File: pyproject.toml, line 4
+  description = "Add your description here"
+
+  The description was never filled in. This is the placeholder text from a project
+  scaffolding tool. It will show up as-is on PyPI or in package metadata.
+
+PROBLEM #11 — MODULE-LEVEL SIDE EFFECTS ON IMPORT
+  When usage_example.py does `from main import get_crop_info`, it triggers:
+    - FastMCP server instantiation
+    - logging.basicConfig() configuration
+    - load_dotenv() execution
+    - requests_cache.install_cache() (which patches the global requests library)
+  
+  All of these are top-level side effects in main.py. This makes the module
+  impossible to safely import for testing without triggering server setup code.
+  The FastMCP instance, cache setup, and dotenv loading should be in a guarded
+  block or a separate initialization function.
+
+PROBLEM #12 — NO PARAMETER VALIDATION FOR GEOGRAPHIC COORDINATES
+  get_weather_now, get_weather_forecast, and reverse_geocode accept lat and lng
+  as bare floats with no validation. Valid latitude is -90 to 90; valid longitude
+  is -180 to 180. Passing an out-of-range value will result in an API error from
+  Open-Meteo or LocationIQ, which then gets passed back as an opaque error dict.
+  Adding basic range checks would give cleaner, more actionable error messages.
+
+PROBLEM #13 — BARE except Exception IN MULTIPLE TOOLS
+  Several tools have broad `except Exception as e` clauses that swallow all
+  exceptions and return a generic dict. This hides errors like:
+    - Programming bugs (AttributeError, TypeError, NameError)
+    - Logic errors (ZeroDivisionError from plant_density when area=0)
+    - Infrastructure issues (disk full, OOM)
+  These should be narrowed to expected exception types (ValueError, KeyError,
+  requests.RequestException) with the truly unexpected ones re-raised or logged
+  at ERROR level with full tracebacks.
+
+
+================================================================================
+  9. SECURITY CONCERNS
+================================================================================
+
+CONCERN #1 — POTENTIAL API KEY EXPOSURE IN ERROR MESSAGES (LOW RISK)
+  In forward_geocode and reverse_geocode, the LOCATIONIQ_API_KEY is passed in
+  the `params` dict to `requests.get()`. If requests raises an exception that
+  includes the full URL (e.g., a ConnectionError with the URL), the key could
+  appear in the error string returned by `str(e)`.
+  Lines 266-268: return {"error": f"Geocoding error: {str(e)}"}
+  Lines 311-312: return {"error": f"Reverse geocoding error: {str(e)}"}
+  Mitigation: Catch exceptions and return a sanitized message that doesn't
+  include the raw exception string, or scrub the key from error messages.
+
+CONCERN #2 — API KEY IN ENVIRONMENT ONLY (ACCEPTABLE)
+  The LOCATIONIQ_API_KEY is loaded from a .env file which is properly .gitignored.
+  This is standard practice. The .env.example file shows the expected format
+  without revealing any real key. This part is fine.
+
+CONCERN #3 — NO RATE LIMITING OR ABUSE PROTECTION
+  The MCP server exposes tools that call external, rate-limited APIs. There is
+  no throttling, quota management, or per-client rate limiting. A misbehaving
+  AI client or prompt injection could trigger thousands of API calls in seconds,
+  exhausting LocationIQ's free-tier quota or incurring API costs.
+
+CONCERN #4 — WIKIPEDIA CUSTOM USER-AGENT CONTAINS PLACEHOLDER URL
+File: main.py, line 72
+  'User-Agent': 'FarmerConnectMCP/1.0 (Agricultural Assistant; https://github.com/example/repo)'
+
+  The User-Agent string references "https://github.com/example/repo" — a
+  placeholder URL that was never updated to the real repository URL. Wikipedia's
+  API policy requires a valid contact URL or email in the User-Agent. Using a
+  fake URL could result in the bot being blocked by Wikipedia's anti-abuse systems.
+
+
+================================================================================
+  10. NEEDED CLEANUP & CODE QUALITY ISSUES
+================================================================================
+
+CLEANUP #1 — INCONSISTENT SPACING BETWEEN TOOLS
+  main.py has inconsistent blank lines between function definitions. Some tools
+  have two blank lines between them (PEP 8 standard), others have one or none.
+  Lines 159-161 (comment before get_weather_now) have only one blank line from
+  the preceding function. Run `ruff format main.py` or `black main.py`.
+
+CLEANUP #2 — INLINE COMMENT WITH TYPO IN forward_geocode
+File: main.py, line 248
+  'limit': 1  # controls how many result, we only want the top result
+  Should be: "how many results" (missing 's')
+
+CLEANUP #3 — INCOMPLETE/OUTDATED README
+  The README:
+  (a) Lists `pip install -r requirements.txt` — no such file exists.
+  (b) The MCP documentation link points to Microsoft's semantic-kernel repo, which
+      is unrelated to the actual MCP spec (https://modelcontextprotocol.io).
+  (c) Omits `get_weather_forecast`, `relative_time`, `get_timestamp`,
+      `convert_time`, and all 8 prompts from the "Available Tools" section.
+  (d) Has a placeholder clone URL: `github.com/yourusername/FarmerConnect-MCP`.
+
+CLEANUP #4 — PYPROJECT.TOML PLACEHOLDER DESCRIPTION
+  description = "Add your description here" — never filled in.
+
+CLEANUP #5 — .python-version PINS TO NON-EXISTENT VERSION
+  File: .python-version, content: "3.14"
+  As of 2026, Python 3.14 is in pre-release only. pyenv or similar tools using
+  this file will fail to find/install Python 3.14 on most systems.
+
+CLEANUP #6 — NO FORMAL TEST SUITE
+  There are zero pytest/unittest tests. The only "test" is usage_example.py,
+  which: (a) has a broken assertion (Bug #4), (b) requires a live network
+  connection, (c) requires a valid LocationIQ API key for geocoding tests,
+  (d) is not structured as a test suite at all.
+  A minimal test suite should cover: crop lookup (local), crop lookup (not found),
+  all calculate_agro_metric branches, error handling for missing inputs, and
+  the time utility functions (which require no network).
+
+CLEANUP #7 — NO CI/CD PIPELINE
+  There is no .github/workflows/ directory. No automated testing, linting, or
+  type-checking runs on pull requests. This means broken code like Bug #1 (invalid
+  Python version) and Bug #4 (broken assertion) slip through undetected.
+
+CLEANUP #8 — UNNECESSARY IMPORT (datetime module already in stdlib)
+  `import datetime` is used as `datetime.datetime.now(...)` which is correct, but
+  the code could also use `from datetime import datetime, timedelta` for cleaner
+  usage. This is minor but inconsistent with Python convention.
+
+CLEANUP #9 — LOCATION CACHE SQLITE FILE NOT IN .gitignore INITIALLY
+  The .gitignore includes `location_cache.sqlite` — this is correct. However, if
+  a developer accidentally committed it before the .gitignore was set up, the
+  cached API responses (potentially including API key references in URLs) would
+  be stored in the repo history.
+
+CLEANUP #10 — USER-AGENT URL PLACEHOLDER
+File: main.py, line 72
+  'https://github.com/example/repo' should be the actual repo URL:
+  'https://github.com/adr1en360/FarmerConnect-MCP'
+
+
+================================================================================
+  11. IMPROVEMENT RECOMMENDATIONS
+================================================================================
+
+IMMEDIATE FIXES (Critical — break functionality):
+  1. Fix pyproject.toml: requires-python = ">=3.10" (or ">=3.11")
+  2. Fix pyproject.toml: "python-dotenv>=1.0.0" (not "dotenv>=0.9.9")
+  3. Fix the relative path in get_crop_info to use os.path.dirname(__file__)
+  4. Fix the broken assertion in usage_example.py (Bug #4)
+  5. Fix the wrong field names in the get_weather prompt (Bug #5: t_2m → temperature)
+  6. Update README to remove requirements.txt reference, add correct install steps
+
+SHORT-TERM IMPROVEMENTS (Important — affect reliability):
+  7. Load crop_database.json once at module startup, not on every call
+  8. Add Wikipedia response caching (use `requests.get()` not a raw Session())
+  9. Add a short cache TTL (10-15 min) for Open-Meteo weather responses
+ 10. Add input validation to calculate_agro_metric (check required keys exist)
+ 11. Add lat/lng range validation in weather and geocoding tools
+ 12. Fix the Wikipedia User-Agent URL placeholder
+ 13. Add a CI/CD pipeline (GitHub Actions with pytest + ruff)
+ 14. Write a proper test suite with pytest (at minimum unit tests for tools that
+     don't need network access: calculate_agro_metric, time utilities, crop lookup
+     from JSON)
+
+MEDIUM-TERM IMPROVEMENTS (Quality of life):
+ 15. Refactor main.py into a proper package with subdirectories (tools/, prompts/)
+ 16. Add bidirectional unit conversions (lbs→kg, feet→meters, Celsius↔Fahrenheit)
+ 17. Fix the yield_estimate unit assumption — make the unit caller-specified
+ 18. Expand crop_database.json with more crops relevant to African farmers:
+     coffee, cocoa, groundnut, sweet potato, cowpea, plantain, rice, wheat
+ 19. Implement location-aware crop advice (the `location` parameter currently
+     does nothing — it should filter or contextualize crop data by region)
+ 20. Shape the raw weather API responses before returning to the AI client
+     (return only relevant fields, not the entire API JSON blob)
+ 21. Make the days parameter validation in get_weather_forecast explicit (clamp
+     to 1-16 or return an error for invalid values)
+ 22. Add structured logging with a configurable log level (LOG_LEVEL env var)
+ 23. Remove the bare except clauses — use specific exception types
+
+LONG-TERM / ARCHITECTURAL IMPROVEMENTS:
+ 24. Add a precipitation endpoint to complement get_weather_now — the current
+     endpoint doesn't return precipitation data with current_weather=True
+ 25. Add support for additional unit conversions relevant to agriculture:
+     hectares ↔ acres, liters/hectare ↔ gallons/acre, etc.
+ 26. Add a resource endpoint (MCP Resources) to serve the crop_database.json
+     content directly to clients, allowing AI to browse crop data
+ 27. Consider SSE (Server-Sent Events) or HTTP transport alongside stdio for
+     deployment scenarios where stdio is not practical
+ 28. Add authentication/authorization if deployed as a shared service (the
+     current stdio transport inherently limits exposure, but an HTTP deployment
+     would need auth)
+ 29. Implement the "location" parameter in get_crop_info to return region-
+     specific planting season data (the data structure already contains
+     region-specific info in some fields, just needs filtering logic)
+
+
+================================================================================
+  12. SUMMARY SCORECARD
+================================================================================
+
+  Category               Rating   Notes
+  ─────────────────────────────────────────────────────────────────────────────
+  Project Concept          A       Smart, useful, well-targeted use case
+  Code Readability         B       Clean docstrings, logical naming, but 1 file
+  Architecture             C       No separation of concerns, all in main.py
+  Error Handling           C-      Broad except blocks, missing key validation
+  Input Validation         D+      Barely any validation of inputs
+  Testing                  D       No formal tests, broken demo script
+  Documentation            C-      README has wrong install commands, missing tools
+  Security                 B-      Good .gitignore, but minor API key exposure risk
+  Performance              C       DB re-read every call, no weather caching
+  Dependency Management    F       Wrong Python version, wrong dotenv package name
+  External API Usage       C       Correct APIs, but field names wrong in prompt
+  Code Completeness        C+      Unit conversions one-directional, location unused
+  ─────────────────────────────────────────────────────────────────────────────
+  OVERALL                  C       Promising foundation with significant bugs that
+                                   prevent reliable operation as documented.
+
+  BLOCKING ISSUES (prevent the project from working as described):
+    - Bug #1: requires-python >=3.14 makes `pip install` fail on all current Python
+    - Bug #2: wrong dotenv package name causes import failure after install
+    - Bug #3: README install command references non-existent requirements.txt
+    - Bug #4: usage_example.py crashes with AssertionError immediately
+    - Bug #5: get_weather prompt references field names that don't exist in the API
+
+================================================================================
+  END OF ANALYSIS
+================================================================================
