@@ -1,3 +1,5 @@
+[![MseeP.ai Security Assessment Badge](https://mseep.net/pr/adr1en360-farmerconnect-mcp-badge.png)](https://mseep.ai/app/adr1en360-farmerconnect-mcp)
+
 # FarmerConnect MCP
 Try it out --> [![smithery badge](https://smithery.ai/badge/@adr1en360/farmerconnect-mcp)](https://smithery.ai/server/@adr1en360/farmerconnect-mcp)
 
