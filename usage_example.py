@@ -16,6 +16,12 @@ async def run_example():
         if not {"get_crop_info", "calculate_agro_metric"} <= tools or "watering_advice" not in prompts:
             raise RuntimeError("Required MCP capabilities are missing")
 
+        forecast = await client.call_tool(
+            "get_weather_forecast", {"lat": 6.6, "lng": 3.5, "days": 17}
+        )
+        if forecast.isError or "1 and 16" not in forecast.structuredContent["result"].get("error", ""):
+            raise RuntimeError("Forecast duration guard failed")
+
         invalid = await client.call_tool("calculate_agro_metric", {
             "calculation_type": "plant_density",
             "inputs": {"area": 0, "area_unit": "hectare", "plant_count": 10},

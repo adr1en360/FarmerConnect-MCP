@@ -10,3 +10,5 @@
 - Include precipitation and its interval in current conditions. Retain legacy weather keys.
 - Supply complete area units for density. Invalid dimensions, fractional counts and ambiguous local times now return errors.
 - Verify all ten tools and eight prompts, with independent live provider probes.
+- Validate Open-Meteo rainfall and consecutive forecast dates in a separate weather provider.
+  Incomplete or invalid rainfall series now return a tool error. Valid zeroes and legacy keys are preserved.

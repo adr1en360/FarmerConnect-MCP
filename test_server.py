@@ -51,9 +51,56 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(result, {"area": 600, "unit": "square meters"})
 
-    @patch("farmerconnect_mcp.server.httpx.get")
-    def test_weather(self, get):
-        get.return_value.json.return_value = {"daily": {"precipitation_sum": [2]}}
-        result = main.get_weather_forecast(6, 3, 1)
-        self.assertEqual(result["daily"]["precipitation_sum"], [2])
-        self.assertEqual(get.call_args.kwargs["params"]["forecast_days"], 1)
+    @patch("farmerconnect_mcp.weather.httpx.get")
+    def test_forecast_contract(self, get):
+        dates = ["2026-12-31", "2027-01-01"]
+        payload = {
+            "timezone": "Africa/Lagos",
+            "daily_units": {"precipitation_sum": "mm"},
+            "daily": {"time": dates, "precipitation_sum": [0, 2], "weathercode": [0, 3]},
+        }
+        get.return_value.json.return_value = payload
+        self.assertEqual(main.get_weather_forecast(6, 3, 2), payload)
+        params = get.call_args.kwargs["params"]
+        self.assertEqual((params["forecast_days"], params["timezone"]), (2, "auto"))
+        for times, rain in [
+            (dates[:1], [0, 1]), (dates, [0]), (dates, [0, 1, 2]),
+            ([dates[0], dates[0]], [0, 1]), (dates[::-1], [0, 1]),
+            ([dates[0], "2027-01-02"], [0, 1]), (["bad", dates[1]], [0, 1]),
+        ]:
+            with self.subTest(times=times, rain=rain):
+                payload["daily"] = {"time": times, "precipitation_sum": rain}
+                self.assertIn("error", main.get_weather_forecast(6, 3, 2))
+
+    @patch("farmerconnect_mcp.weather.httpx.get")
+    def test_precipitation_validation(self, get):
+        for value in (None, True, "0", -1, float("nan"), float("inf")):
+            with self.subTest(value=value):
+                get.return_value.json.return_value = {
+                    "daily_units": {"precipitation_sum": "mm"},
+                    "daily": {"time": ["2026-12-25"], "precipitation_sum": [value]},
+                    "current_units": {"temperature_2m": "°C", "precipitation": "mm"},
+                    "current": {"temperature_2m": 25, "precipitation": value, "interval": 900},
+                }
+                self.assertIn("error", main.get_weather_forecast(6, 3, 1))
+                self.assertIn("error", main.get_weather_now(6, 3))
+
+    @patch("farmerconnect_mcp.weather.httpx.get")
+    def test_current_compatibility(self, get):
+        get.return_value.json.return_value = {
+            "current": {"temperature_2m": 27, "precipitation": 0, "interval": 900, "wind_speed_10m": 4},
+            "current_units": {"temperature_2m": "°C", "precipitation": "mm", "wind_speed_10m": "km/h"},
+        }
+        result = main.get_weather_now(6, 3)
+        self.assertEqual(result["current_weather"]["temperature"], 27)
+        self.assertEqual(result["current_weather"]["windspeed"], 4)
+        self.assertEqual(result["current_weather_units"]["windspeed"], "km/h")
+        get.return_value.json.return_value["current_units"]["precipitation"] = "inch"
+        self.assertIn("error", main.get_weather_now(6, 3))
+
+    @patch("farmerconnect_mcp.weather.httpx.get", side_effect=httpx.ReadTimeout("private"))
+    def test_weather_timeout(self, get):
+        for result in (main.get_weather_now(6, 3), main.get_weather_forecast(6, 3)):
+            self.assertIn("error", result)
+            self.assertNotIn("private", str(result))
+        self.assertEqual(get.call_args.kwargs["params"]["forecast_days"], 7)
