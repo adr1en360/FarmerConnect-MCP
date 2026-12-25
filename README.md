@@ -1,5 +1,8 @@
 # FarmerConnect MCP
 
+[![smithery badge](https://smithery.ai/badge/@adr1en360/farmerconnect-mcp)](https://smithery.ai/server/@adr1en360/farmerconnect-mcp)
+[![Hosted on Smithery](https://img.shields.io/badge/Hosted%20on-Smithery-0047BB?style=flat)](https://smithery.ai/)
+
 A local Python MCP server for farm calculations, crop reference data and weather queries.
 For example, ask a client to calculate the area of a 20 m by 30 m plot, then
 look up maize in the local database. The expected area is 600 square metres.
