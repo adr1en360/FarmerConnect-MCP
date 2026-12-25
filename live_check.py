@@ -21,8 +21,12 @@ async def run(installed=False):
         for name, args, check in [
             ("forward_geocode", dict(place_name="Ikorodu", country_code="NG"),
              lambda r: any(6 < p["lat"] < 7 and 3 < p["lng"] < 4 for p in r.get("candidates", [r]))),
-            ("get_weather_now", coords, lambda r: "precipitation" in r["current_units"]),
-            ("get_weather_forecast", dict(**coords, days=3), lambda r: len(r["daily"]["time"]) == 3),
+            ("get_weather_now", coords, lambda r: r["current_units"]["precipitation"] == "mm"
+             and r["current"]["precipitation"] >= 0
+             and r["current_weather"]["temperature"] == r["current"]["temperature_2m"]),
+            ("get_weather_forecast", dict(**coords, days=3), lambda r: len(r["daily"]["time"]) == len(r["daily"]["precipitation_sum"]) == 3
+             and r["daily_units"]["precipitation_sum"] == "mm"
+             and all(mm >= 0 for mm in r["daily"]["precipitation_sum"])),
             ("get_crop_info", dict(crop_name="Rice", location="Nigeria"), lambda r: bool(r["summary"])),
         ]:
             reply = await client.call_tool(name, args)

@@ -11,6 +11,11 @@ import pytz
 from dotenv import load_dotenv
 from mcp.server.fastmcp import FastMCP
 
+if __package__:
+    from .weather import OpenMeteo, WeatherProvider, WeatherUnavailable
+else:  # Direct execution of server.py from a checkout
+    from weather import OpenMeteo, WeatherProvider, WeatherUnavailable
+
 mcp = FastMCP("farmerconnect-mcp")
 
 logging.basicConfig(level=logging.INFO)
@@ -159,49 +164,19 @@ def valid_coordinates(lat, lng):
     return -90 <= lat <= 90 and -180 <= lng <= 180
 
 
-def weather(lat, lng, **options):
-    if not valid_coordinates(lat, lng):
-        return {"error": "Coordinates out of range."}
-    try:
-        response = httpx.get(
-            "https://api.open-meteo.com/v1/forecast",
-            params={"latitude": lat, "longitude": lng, **options}, timeout=TIMEOUT,
-        )
-        response.raise_for_status()
-        data = response.json()
-        if "current" in options:
-            current = data["current"]
-            if any(type(current[k]) not in (int, float) for k in ("temperature_2m", "precipitation")):
-                raise ValueError
-            # Keep the original Open-Meteo response keys for existing clients.
-            data["current_weather"] = {
-                old: current.get(new) for old, new in CURRENT_FIELDS.items()
-            }
-            units = data.get("current_units", {})
-            data["current_weather_units"] = {
-                old: units.get(new) for old, new in CURRENT_FIELDS.items()
-            }
-        else:
-            amounts = data["daily"]["precipitation_sum"]
-            if not isinstance(amounts, list) or len(amounts) != options["forecast_days"]:
-                raise ValueError
-        return data
-    except (httpx.HTTPError, ValueError, TypeError, KeyError, AttributeError):
-        return {"error": "Weather service unavailable or invalid response."}
-
-
-CURRENT_FIELDS = {
-    "temperature": "temperature_2m", "windspeed": "wind_speed_10m",
-    "winddirection": "wind_direction_10m", "weathercode": "weather_code",
-    "is_day": "is_day", "time": "time", "interval": "interval",
-}
+weather_provider: WeatherProvider = OpenMeteo(timeout=TIMEOUT)
+_WEATHER_ERROR = "Weather service unavailable or invalid response."
 
 
 @mcp.tool()
 def get_weather_now(lat: float, lng: float) -> Dict[str, Any]:
     """Get modelled current conditions. Read current_units and current.interval (seconds)."""
-    return weather(lat, lng, current="temperature_2m,precipitation,wind_speed_10m,"
-                   "weather_code,wind_direction_10m,is_day")
+    if not valid_coordinates(lat, lng):
+        return {"error": "Coordinates out of range."}
+    try:
+        return weather_provider.current(lat, lng)
+    except WeatherUnavailable:
+        return {"error": _WEATHER_ERROR}
 
 
 @mcp.tool()
@@ -209,9 +184,12 @@ def get_weather_forecast(lat: float, lng: float, days: int = 7) -> Dict[str, Any
     """Get 1–16 days of Open-Meteo forecasts by local date, starting today."""
     if not 1 <= days <= 16:
         return {"error": "Forecast days must be between 1 and 16."}
-    return weather(lat, lng, forecast_days=days, timezone="auto",
-                   daily="weathercode,temperature_2m_max,temperature_2m_min,"
-                         "precipitation_sum,windspeed_10m_max")
+    if not valid_coordinates(lat, lng):
+        return {"error": "Coordinates out of range."}
+    try:
+        return weather_provider.forecast(lat, lng, days)
+    except WeatherUnavailable:
+        return {"error": _WEATHER_ERROR}
 
 
 @mcp.tool()

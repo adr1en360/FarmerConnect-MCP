@@ -62,10 +62,19 @@ class Contract(unittest.IsolatedAsyncioTestCase):
             coords = dict(lat=6.6, lng=3.5)
             get.return_value.json.return_value = place
             self.assertEqual((await call("reverse_geocode", **coords))["formatted_address"], "Ikorodu")
-            get.return_value.json.return_value = {"current": {"temperature_2m": 27, "precipitation": 0}}
+            get.return_value.json.return_value = {
+                "current": {"temperature_2m": 27, "precipitation": 0, "interval": 900},
+                "current_units": {"temperature_2m": "°C", "precipitation": "mm"},
+            }
             self.assertEqual((await call("get_weather_now", **coords))["current"]["precipitation"], 0)
             self.assertIn("precipitation", get.call_args.kwargs["params"]["current"])
-            get.return_value.json.return_value = {"daily": {"precipitation_sum": [2]}}
+            payload = {
+                "daily_units": {"precipitation_sum": "mm"},
+                "daily": {"time": ["2026-12-25"], "precipitation_sum": [None]},
+            }
+            get.return_value.json.return_value = payload
+            self.assertIn("error", await call("get_weather_forecast", days=1, **coords))
+            payload["daily"]["precipitation_sum"] = [2]
             self.assertIn("daily", await call("get_weather_forecast", days=1, **coords))
             self.assertEqual(seen, {t.name for t in (await client.list_tools()).tools})
 
