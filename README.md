@@ -1,107 +1,62 @@
 # FarmerConnect MCP
-Try it out --> [![smithery badge](https://smithery.ai/badge/@adr1en360/farmerconnect-mcp)](https://smithery.ai/server/@adr1en360/farmerconnect-mcp)
 
-A Model Context Protocol (MCP) service that provides agricultural calculations and location-based weather data for AI agents to assist farmers.
+A local Python MCP server for farm calculations, crop reference data and weather queries.
+For example, ask a client to calculate the area of a 20 m by 30 m plot, then
+look up maize in the local database. The expected area is 600 square metres.
 
-## Features
+## Start on Windows
 
-- **Agricultural Calculations**
-  - Land area computation
-  - Plant density calculations
-  - Yield estimations
-  - Unit conversions (weight and length)
+Use Python 3.11 or later. In PowerShell run
 
-- **Weather Services**
-  - Current weather data (temperature and precipitation)
-  - Location-based weather information
-
-- **Crop Information**
-  - Get encyclopedic information about a crop.
-
-- **Geolocation Services**
-  - Forward geocoding (place name to coordinates)
-  - Reverse geocoding (coordinates to place name)
-  - Location caching for improved performance
-
-## Installation
-
-```bash
-# Clone the repository
-git clone https://github.com/yourusername/FarmerConnect-MCP.git
+```powershell
+git clone https://github.com/adr1en360/FarmerConnect-MCP.git
 cd FarmerConnect-MCP
-
-# Create and activate virtual environment
-python -m venv env
-.\env\Scripts\activate  # Windows
-
-# Install dependencies
-pip install -r requirements.txt
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install .
+.\.venv\Scripts\python.exe -m unittest -v test_server
+.\.venv\Scripts\python.exe main.py
 ```
 
-## Configuration
+On Linux or macOS use `python3 -m venv .venv` and substitute
+`.venv/bin/python` for the Windows interpreter above. Installation sets up
+dependencies. Keep main.py and crop_database.json together in the checkout.
+The server waits for an MCP client on stdio. Stop a manual run with Ctrl+C.
 
-Create a `.env` file in the root directory with the following variables:
+## Connect a client
 
-```env
-LOCATIONIQ_API_KEY=your_locationiq_api_key
+Replace both paths with absolute paths on your machine. Merge the entry into
+your existing configuration and restart the client.
+
+Claude Desktop configuration
+
+```json
+{"mcpServers":{"farmerconnect":{"command":"C:/src/FarmerConnect-MCP/.venv/Scripts/python.exe","args":["C:/src/FarmerConnect-MCP/main.py"]}}}
 ```
 
-## Usage
+VS Code workspace file .vscode/mcp.json
 
-Start the MCP server:
-
-```bash
-python main.py
+```json
+{"servers":{"farmerconnect":{"type":"stdio","command":"C:/src/FarmerConnect-MCP/.venv/Scripts/python.exe","args":["C:/src/FarmerConnect-MCP/main.py"]}}}
 ```
 
-### Available Tools
+## Tools and data boundaries
 
-#### 1. `calculate_agro_metric`
-Performs basic agricultural calculations (land area, plant density, and yield estimate) and unit conversions (weight and length).
+- calculate_agro_metric handles area, density, yield and conversions from kg to pounds or metres to feet.
+- get_crop_info reads maize, cassava, yams, sorghum and millet locally.
+  Other crop names go to Wikipedia. The location argument does not tailor local records.
+- get_weather_now and get_weather_forecast send coordinates to Open-Meteo.
+  Forecasts accept 1 through 16 days.
+- forward_geocode and reverse_geocode send queries to LocationIQ.
+  Set LOCATIONIQ_API_KEY in a private .env beside main.py for these tools only.
+- get_current_datetime, relative_time, get_timestamp and convert_time run locally.
 
-#### 2. `get_weather_now`
-Fetches the current weather (temperature and precipitation) for a given location.
+Try the watering_advice prompt with a crop and place. It requires a client
+that can follow the prompt and call tools. Check regional conditions before
+relying on general crop information.
 
-- **`lat`** (float): Latitude of the location.
-- **`lng`** (float): Longitude of the location.
+## Open work
 
-#### 3. `forward_geocode`
-Converts a place name into geographic coordinates (latitude and longitude).
+Verify the hosted Smithery deployment separately from stdio, add regional
+sources for crop records, and test ambiguous local times across daylight saving changes.
 
-- **`place_name`** (str): The human-readable location name.
-
-#### 4. `reverse_geocode`
-Converts geographic coordinates into a human-readable place name.
-
-- **`lat`** (float): Latitude.
-- **`lng`** (float): Longitude.
-
-#### 5. `get_current_datetime`
-Gets the server's current date and time.
-
-#### 6. `get_crop_info`
-Provides encyclopedic information about a specific crop in a given location.
-
-- **`crop_name`** (str): The common name of the crop (e.g., 'maize', 'cassava').
-- **`location`** (str): The location (e.g., 'Kenya', 'Nigeria') to provide context.
-
-## API Dependencies
-
-- Open-Meteo API (weather data)
-- LocationIQ API (geocoding services)
-- Wikipedia API (for crop information)
-
-## Caching
-
-The service implements request caching for location queries:
-- Cache duration: 30 days for LocationIQ requests
-- Cache storage: SQLite backend
-- Cached methods: GET requests only
-
-## License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
----
-
-For more information about Model Context Protocol, visit the [official MCP documentation](https://github.com/microsoft/semantic-kernel/tree/main/python/semantic-kernel/semantic_kernel/connectors/ai/open_ai/model_context_protocol).
+[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Apache 2.0](LICENSE)
