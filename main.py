@@ -155,112 +155,106 @@ def calculate_agro_metric(calculation_type: str, inputs: Dict[str, Any]) -> Dict
                          "Dimensions and areas must be positive and counts must be whole numbers."}
 
 
-@mcp.tool()
-def get_weather_now(lat: float, lng: float) -> Dict[str, Any]:
-    """
-    Fetches the current weather (temperature, weather code, wind) from Open-Meteo.
+def valid_coordinates(lat, lng):
+    return -90 <= lat <= 90 and -180 <= lng <= 180
 
-    Args:
-        lat (float): Latitude
-        lng (float): Longitude
 
-    Returns:
-        dict: The JSON data from the API, or an error dictionary.
-    """
-    url = "https://api.open-meteo.com/v1/forecast"
-    params = {
-        "latitude": lat,
-        "longitude": lng,
-        "current": "temperature_2m,precipitation,wind_speed_10m,weather_code",
-    }
-
+def weather(lat, lng, **options):
+    if not valid_coordinates(lat, lng):
+        return {"error": "Coordinates out of range."}
     try:
-        response = httpx.get(url, params=params, timeout=TIMEOUT)
+        response = httpx.get(
+            "https://api.open-meteo.com/v1/forecast",
+            params={"latitude": lat, "longitude": lng, **options}, timeout=TIMEOUT,
+        )
         response.raise_for_status()
         data = response.json()
-        logging.info("API Request Successful!")
-        logging.debug(json.dumps(data, indent=2))
+        if "current" in options:
+            current = data["current"]
+            if any(type(current[k]) not in (int, float) for k in ("temperature_2m", "precipitation")):
+                raise ValueError
+            # Keep the original Open-Meteo response keys for existing clients.
+            data["current_weather"] = {
+                old: current.get(new) for old, new in CURRENT_FIELDS.items()
+            }
+            units = data.get("current_units", {})
+            data["current_weather_units"] = {
+                old: units.get(new) for old, new in CURRENT_FIELDS.items()
+            }
+        else:
+            amounts = data["daily"]["precipitation_sum"]
+            if not isinstance(amounts, list) or len(amounts) != options["forecast_days"]:
+                raise ValueError
         return data
-
-    except (httpx.HTTPError, ValueError):
-
+    except (httpx.HTTPError, ValueError, TypeError, KeyError, AttributeError):
         return {"error": "Weather service unavailable or invalid response."}
+
+
+CURRENT_FIELDS = {
+    "temperature": "temperature_2m", "windspeed": "wind_speed_10m",
+    "winddirection": "wind_direction_10m", "weathercode": "weather_code",
+    "is_day": "is_day", "time": "time", "interval": "interval",
+}
+
+
+@mcp.tool()
+def get_weather_now(lat: float, lng: float) -> Dict[str, Any]:
+    """Get modelled current conditions. Read current_units and current.interval (seconds)."""
+    return weather(lat, lng, current="temperature_2m,precipitation,wind_speed_10m,"
+                   "weather_code,wind_direction_10m,is_day")
+
 
 @mcp.tool()
 def get_weather_forecast(lat: float, lng: float, days: int = 7) -> Dict[str, Any]:
-    """
-    Fetches the daily weather forecast from Open-Meteo.
-
-    Args:
-        lat (float): Latitude
-        lng (float): Longitude
-        days (int): Number of days to forecast (default is 7, max is 16).
-
-    Returns:
-        dict: The JSON data from the API, or an error dictionary.
-    """
-    url = "https://api.open-meteo.com/v1/forecast"
+    """Get 1–16 days of Open-Meteo forecasts by local date, starting today."""
     if not 1 <= days <= 16:
         return {"error": "Forecast days must be between 1 and 16."}
-    params = {
-        "latitude": lat,
-        "longitude": lng,
-        "daily": "weathercode,temperature_2m_max,temperature_2m_min,precipitation_sum,windspeed_10m_max",
-        "forecast_days": days,
-        "timezone": "auto"
-    }
-
-    try:
-        response = httpx.get(url, params=params, timeout=TIMEOUT)
-        response.raise_for_status()
-        data = response.json()
-        logging.info("API Request Successful!")
-        logging.debug(json.dumps(data, indent=2))
-        return data
-
-    except (httpx.HTTPError, ValueError):
-
-        return {"error": "Weather service unavailable or invalid response."}
+    return weather(lat, lng, forecast_days=days, timezone="auto",
+                   daily="weathercode,temperature_2m_max,temperature_2m_min,"
+                         "precipitation_sum,windspeed_10m_max")
 
 
 @mcp.tool()
-def forward_geocode(place_name: str) -> Dict[str, Any]:
+def forward_geocode(place_name: str, country_code: str = "") -> Dict[str, Any]:
+    """Find a town by name and optional ISO country code (NG for Nigeria).
+    Uses Open-Meteo without a key, LocationIQ when configured. Confirm ambiguous results.
     """
-    Converts a place name into geographic coordinates.
-
-    Args:
-        place_name (str): The human-readable location name (e.g., a country, a state).
-
-    Returns:
-        A dictionary with the 'lat', 'lng', and 'formatted_address'
-        or an error message.
-    """
-    if not LOCATIONIQ_API_KEY:
-        return {"error": "Geocoding API key not configured on server."}
-
-    url = "https://us1.locationiq.com/v1/search"
-    params = {
-        'key': LOCATIONIQ_API_KEY,
-        'q': place_name,
-        'format': 'json',
-        'limit': 1  # controls how many result, we only want the top result
-    }
+    query = place_name.strip()
+    code = country_code.strip().upper()
+    if len(query) < 2 or (code and not (len(code) == 2 and code.isascii() and code.isalpha())):
+        return {"error": "Supply a place and optionally a two-letter country code."}
+    if LOCATIONIQ_API_KEY:
+        url = "https://us1.locationiq.com/v1/search"
+        params = dict(key=LOCATIONIQ_API_KEY, q=query, format="json", limit=3)
+        if code:
+            params["countrycodes"] = code.lower()
+    else:
+        url = "https://geocoding-api.open-meteo.com/v1/search"
+        params = dict(name=query, count=3, language="en")
+        if code:
+            params["countryCode"] = code
     try:
         response = httpx.get(url, params=params, timeout=TIMEOUT)
         response.raise_for_status()
         data = response.json()
-
-        if not data:
+        rows = data if LOCATIONIQ_API_KEY else data.get("results", [])
+        matches = []
+        for row in rows:
+            if LOCATIONIQ_API_KEY:
+                address, lat, lng = row["display_name"], float(row["lat"]), float(row["lon"])
+            else:
+                address = ", ".join(filter(None, (row["name"], row.get("admin1"), row.get("country"))))
+                lat, lng = float(row["latitude"]), float(row["longitude"])
+            if not address or not valid_coordinates(lat, lng):
+                raise ValueError
+            matches.append(dict(formatted_address=address, lat=lat, lng=lng))
+        if not matches:
             return {"error": "Location not found.", "status": "NOT_FOUND"}
-
-        top_result = data[0]
-        return {
-            "place_name": place_name,
-            "formatted_address": top_result.get('display_name'),
-            "lat": float(top_result.get('lat')),
-            "lng": float(top_result.get('lon')),
-        }
-    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, AttributeError):
+        if len(matches) > 1:
+            return {"error": "Confirm a location before proceeding.", "candidates": matches}
+        return dict(place_name=query, source="LocationIQ" if LOCATIONIQ_API_KEY else "Open-Meteo",
+                    **matches[0])
+    except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
         return {"error": "Geocoding service unavailable or invalid response."}
 
 
@@ -276,6 +270,8 @@ def reverse_geocode(lat: float, lng: float) -> Dict[str, Any]:
     Returns:
         A dictionary with the 'formatted_address' or an error message.
     """
+    if not valid_coordinates(lat, lng):
+        return {"error": "Coordinates out of range."}
     if not LOCATIONIQ_API_KEY:
         return {"error": "Geocoding API key not configured on server."}
 
@@ -464,7 +460,7 @@ def get_weather(place_name: str) -> str:
     """
     return (
         f"A user wants the current weather for '{place_name}'. "
-        "First, you MUST use the `forward_geocode` tool to get the latitude and longitude. "
+        "First, you MUST use the `forward_geocode` tool with a town and optional country_code. Stop on errors and ask the user to choose among candidates. "
         "Second, take the 'lat' and 'lng' from the result and use them to call the `get_weather_now` tool. "
         "Finally, present current.temperature_2m and current.precipitation with current_units and current.interval to the user in a simple, readable sentence."
     )

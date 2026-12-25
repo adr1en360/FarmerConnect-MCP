@@ -40,7 +40,7 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
     @patch.object(main, "LOCATIONIQ_API_KEY", None)
     @patch("main.httpx.get")
     def test_local_errors(self, get):
-        self.assertIn("error", main.forward_geocode("Lagos"))
+        self.assertIn("error", main.reverse_geocode(6, 3))
         for days in (0, 17):
             self.assertIn("error", main.get_weather_forecast(6, 3, days))
         get.assert_not_called()

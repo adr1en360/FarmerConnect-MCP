@@ -16,7 +16,7 @@ git clone https://github.com/adr1en360/FarmerConnect-MCP.git
 cd FarmerConnect-MCP
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install .
-.\.venv\Scripts\python.exe -m unittest -v test_server
+.\.venv\Scripts\python.exe -m unittest discover -v
 .\.venv\Scripts\python.exe main.py
 ```
 
@@ -49,7 +49,7 @@ VS Code workspace file .vscode/mcp.json
   Other crop names go to Wikipedia. The location argument does not tailor local records.
 - get_weather_now and get_weather_forecast send coordinates to Open-Meteo.
   Forecasts accept 1 through 16 days.
-- forward_geocode and reverse_geocode send queries to LocationIQ.
+- forward_geocode uses Open-Meteo for towns without a key. With a key both geocoders use LocationIQ. Reverse lookup requires a key.
   Set LOCATIONIQ_API_KEY in a private .env beside main.py for these tools only.
 - get_current_datetime, relative_time, get_timestamp and convert_time run locally.
 

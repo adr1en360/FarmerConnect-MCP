@@ -76,3 +76,21 @@ class Contract(unittest.IsolatedAsyncioTestCase):
         for value in ("2026-03-08T02:30", "2026-11-01T01:30"):
             self.assertIn("error", main.get_timestamp(value, "America/New_York"))
             self.assertIn("error", main.convert_time(value, "America/New_York", "UTC"))
+
+    @patch.object(main, "LOCATIONIQ_API_KEY", None)
+    @patch("main.httpx.get")
+    def test_town_lookup(self, get):
+        town = dict(name="Ikorodu", latitude=6.6, longitude=3.5, country="Nigeria")
+        get.return_value.json.return_value = {"results": [town]}
+        self.assertEqual(main.forward_geocode("Ikorodu", "ng")["lng"], 3.5)
+        self.assertEqual(get.call_args.kwargs["params"]["countryCode"], "NG")
+        get.return_value.json.return_value = {"results": [town, dict(town, latitude=7)]}
+        self.assertEqual(len(main.forward_geocode("Ikorodu")["candidates"]), 2)
+        get.return_value.json.return_value = {}
+        self.assertEqual(main.forward_geocode("missing")["status"], "NOT_FOUND")
+        self.assertIn("error", main.get_weather_now(6, 3))
+        self.assertIn("error", main.get_weather_forecast(6, 3))
+        get.reset_mock()
+        self.assertIn("error", main.get_weather_now(91, 0))
+        self.assertIn("error", main.get_weather_forecast(0, -181))
+        get.assert_not_called()

@@ -1,0 +1,19 @@
+name: Live provider checks
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [live_check.py, .github/workflows/providers.yml]
+permissions:
+  contents: read
+jobs:
+  providers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install .
+      - run: python live_check.py
