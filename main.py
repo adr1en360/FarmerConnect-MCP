@@ -2,6 +2,7 @@ import datetime
 import json
 import logging
 import os
+import math
 from typing import Dict, Any
 from pathlib import Path
 
@@ -108,46 +109,51 @@ def calculate_agro_metric(calculation_type: str, inputs: Dict[str, Any]) -> Dict
         dict: A result dictionary with the computed value and unit,
               or an "error" key if the request is invalid.
     """
+    def number(key, *, positive=False):
+        value = inputs[key]
+        if isinstance(value, bool):
+            raise ValueError(key)
+        n = float(value)
+        if not math.isfinite(n) or n < 0 or (positive and n == 0):
+            raise ValueError(key)
+        return n
+
+    def unit(key):
+        label = inputs[key]
+        if not isinstance(label, str) or not label.strip():
+            raise ValueError(key)
+        return label.strip()
+
     try:
-        if calculation_type == 'land_area':
-            length = float(inputs['length'])
-            width = float(inputs['width'])
-            area = length * width
-            return {"area": area, "unit": f"square {inputs['unit']}"}
-
-        elif calculation_type == 'plant_density':
-            plant_count = int(inputs['plant_count'])
-            area = float(inputs['area'])
-            density = plant_count / area
-            return {"density": density, "unit": f"plants per square {inputs['area_unit']}"}
-
-        elif calculation_type == 'yield_estimate':
-            area = float(inputs['area'])
-            avg_yield = float(inputs['avg_yield_per_unit'])
-            estimate = area * avg_yield
-            return {"estimated_yield": estimate, "unit": "kg"}  # Assuming kg
-
-        elif calculation_type == 'convert_weight':
-            if inputs.get('from_unit') == 'kg' and inputs.get('to_unit') == 'lbs':
-                value_kg = float(inputs['value'])
-                value_lbs = value_kg * 2.20462
-                return {"value": value_lbs, "unit": "lbs"}
-            return {"error": "Unsupported weight conversion"}
-
-        elif calculation_type == 'convert_length':
-            if inputs.get('from_unit') == 'meters' and inputs.get('to_unit') == 'feet':
-                value_m = float(inputs['value'])
-                value_ft = value_m * 3.28084
-                return {"value": value_ft, "unit": "feet"}
-            return {"error": "Unsupported length conversion"}
-
+        if calculation_type == "land_area":
+            result = number("length", positive=True) * number("width", positive=True)
+            key, label = "area", "square " + unit("unit")
+        elif calculation_type == "plant_density":
+            count = number("plant_count")
+            if not count.is_integer():
+                raise ValueError("plant_count")
+            result = count / number("area", positive=True)
+            key, label = "density", "plants per " + unit("area_unit")
+        elif calculation_type == "yield_estimate":
+            result = number("area", positive=True) * number("avg_yield_per_unit")
+            key, label = "estimated_yield", "kg"
+        elif calculation_type in ("convert_weight", "convert_length"):
+            source, label, factor = (
+                ("kg", "lbs", 2.20462) if calculation_type == "convert_weight"
+                else ("meters", "feet", 3.28084)
+            )
+            if (inputs["from_unit"], inputs["to_unit"]) != (source, label):
+                return {"error": f"Expected {source} to {label}."}
+            key, result = "value", number("value") * factor
         else:
-            return {"error": f"Unknown calculation_type: {calculation_type}"}
+            return {"error": "Unknown calculation type."}
+        if not math.isfinite(result):
+            raise ValueError("result")
+        return {key: result, "unit": label}
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return {"error": "Check required fields, units and finite non-negative values. "
+                         "Dimensions and areas must be positive and counts must be whole numbers."}
 
-    except Exception as e:
-        return {"error": f"Error during calculation: {str(e)}", "inputs_received": inputs}
-
-# --- WEATHER & GEOLOCATION TOOLS ---
 
 @mcp.tool()
 def get_weather_now(lat: float, lng: float) -> Dict[str, Any]:
@@ -165,7 +171,7 @@ def get_weather_now(lat: float, lng: float) -> Dict[str, Any]:
     params = {
         "latitude": lat,
         "longitude": lng,
-        "current_weather": True,
+        "current": "temperature_2m,precipitation,wind_speed_10m,weather_code",
     }
 
     try:
@@ -371,7 +377,7 @@ def get_timestamp(time_str: str, timezone: str = "UTC") -> Dict[str, Any]:
         if dt.tzinfo is None:
             # Input is naive, localize it
             tz = pytz.timezone(timezone)
-            aware_dt = tz.localize(dt)
+            aware_dt = tz.localize(dt, is_dst=None)
         else:
             # Input is already aware
             aware_dt = dt
@@ -383,6 +389,8 @@ def get_timestamp(time_str: str, timezone: str = "UTC") -> Dict[str, Any]:
             "original_time_str": time_str,
             "interpreted_timezone": str(aware_dt.tzinfo)
         }
+    except (pytz.AmbiguousTimeError, pytz.NonExistentTimeError):
+        return {"error": "Ambiguous or nonexistent local time. Check the UTC offset."}
     except pytz.UnknownTimeZoneError as e:
         logging.warning(f"Unknown timezone: {str(e)}")
         return {"error": f"Unknown timezone: {str(e)}"}
@@ -419,7 +427,7 @@ def convert_time(time_str: str, from_timezone: str, to_timezone: str) -> Dict[st
         naive_dt = datetime.datetime.fromisoformat(time_str)
 
         # Localize the naive datetime to the 'from' timezone
-        source_dt = from_tz.localize(naive_dt)
+        source_dt = from_tz.localize(naive_dt, is_dst=None)
 
         # Convert to the target timezone
         target_dt = source_dt.astimezone(to_tz)
@@ -430,6 +438,8 @@ def convert_time(time_str: str, from_timezone: str, to_timezone: str) -> Dict[st
             "original_time": time_str,
             "original_timezone": str(from_tz)
         }
+    except (pytz.AmbiguousTimeError, pytz.NonExistentTimeError):
+        return {"error": "Ambiguous or nonexistent local time. Check the UTC offset."}
     except pytz.UnknownTimeZoneError as e:
         logging.warning(f"Unknown timezone: {str(e)}")
         return {"error": f"Unknown timezone. Use format like 'Africa/Lagos'. Error: {str(e)}"}
@@ -456,7 +466,7 @@ def get_weather(place_name: str) -> str:
         f"A user wants the current weather for '{place_name}'. "
         "First, you MUST use the `forward_geocode` tool to get the latitude and longitude. "
         "Second, take the 'lat' and 'lng' from the result and use them to call the `get_weather_now` tool. "
-        "Finally, present the temperature (t_2m) and precipitation (precip_1h) to the user in a simple, readable sentence."
+        "Finally, present current.temperature_2m and current.precipitation with current_units and current.interval to the user in a simple, readable sentence."
     )
 
 
@@ -581,11 +591,12 @@ def watering_advice(crop_name: str, place_name: str) -> str:
     """
     return (
         f"A user needs watering advice for '{crop_name}' in '{place_name}'. To answer this, you must follow these steps in order:\n"
-        "1. First, call the `get_crop_info` tool with the `crop_name`. From the result, find the general `water_needs` of the crop.\n"
+        "1. First, call the `get_crop_info` tool with crop_name and location=place_name. Use only documented crop information.\n"
         "2. Second, you must use the `forward_geocode` tool to get the latitude and longitude for the `place_name`.\n"
         "3. Third, take the 'lat' and 'lng' from the geocode result and use them to call the `get_weather_forecast` tool for the next 3 days.\n"
-        "4. Finally, synthesize all of this information into a simple, actionable recommendation for the user. Consider the crop's water needs and the amount of precipitation expected in the forecast. "
-        "For example, if the crop is drought-tolerant and rain is expected, advise the user that they may not need to water."
+        "4. If any tool fails or the location is unclear, stop and explain. Otherwise report "
+        "daily.precipitation_sum by date with units. Ask about soil moisture and growth stage. "
+        "Do not infer an irrigation amount from forecasts alone."
     )
 
 

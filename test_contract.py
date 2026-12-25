@@ -1,0 +1,78 @@
+"""Exercise the public MCP interface with deterministic provider fixtures."""
+import unittest
+from unittest.mock import patch
+
+from mcp.shared.memory import create_connected_server_and_client_session
+
+import main
+
+
+class Contract(unittest.IsolatedAsyncioTestCase):
+    async def test_prompts(self):
+        values = dict(place_name="Ikorodu", crop_name="maize", length="20", width="30",
+                      unit="meters", plant_count="10", area="2", area_unit="hectare",
+                      avg_yield_per_unit="40", value_kg="1", value_meters="2",
+                      time_str="2026-01-01T00:00:00", from_timezone="UTC", to_timezone="Africa/Lagos")
+        async with create_connected_server_and_client_session(main.mcp) as client:
+            prompts = (await client.list_prompts()).prompts
+            self.assertEqual(len(prompts), 8)
+            rendered = {}
+            for p in prompts:
+                args = {a.name: values[a.name] for a in p.arguments}
+                reply = await client.get_prompt(p.name, args)
+                rendered[p.name] = reply.messages[0].content.text
+                self.assertIn("tool", rendered[p.name])
+            self.assertIn("location", rendered["watering_advice"])
+            self.assertIn("current.precipitation", rendered["get_weather"])
+
+    @patch.object(main, "LOCATIONIQ_API_KEY", "fixture")
+    @patch("main.httpx.get")
+    async def test_tools(self, get):
+        async with create_connected_server_and_client_session(main.mcp) as client:
+            seen = set()
+
+            async def call(name, **args):
+                seen.add(name)
+                reply = await client.call_tool(name, args)
+                self.assertFalse(reply.isError, reply.content)
+                return reply.structuredContent["result"]
+
+            for crop in ("maize", "cassava", "sorghum", "yams", "millet"):
+                self.assertIn("planting", await call("get_crop_info", crop_name=crop, location="NG"))
+            self.assertEqual((await call("get_current_datetime"))["timezone"], "UTC")
+            self.assertEqual((await call("relative_time", days=1))["offset_used"]["days"], 1)
+            self.assertEqual((await call("get_timestamp", time_str="1970-01-01T00:00:00Z"))["timestamp"], 0)
+            local = await call("convert_time", time_str="2026-01-01T23:00:00",
+                               from_timezone="UTC", to_timezone="Africa/Lagos")
+            self.assertEqual(local["converted_time"], "2026-01-02T00:00:00+01:00")
+            for op, args, key, expected in [
+                ("land_area", dict(length=20, width=30, unit="meters"), "area", 600),
+                ("plant_density", dict(plant_count=10, area=2, area_unit="hectare"), "density", 5),
+                ("yield_estimate", dict(area=2, avg_yield_per_unit=40), "estimated_yield", 80),
+                ("convert_length", dict(value=1, from_unit="meters", to_unit="feet"), "value", 3.28084),
+                ("convert_weight", dict(value=1, from_unit="kg", to_unit="lbs"), "value", 2.20462),
+            ]:
+                result = await call("calculate_agro_metric", calculation_type=op, inputs=args)
+                self.assertAlmostEqual(result[key], expected)
+                if op == "plant_density":
+                    self.assertEqual(result["unit"], "plants per hectare")
+            place = dict(display_name="Ikorodu", lat="6.6", lon="3.5")
+            get.return_value.json.return_value = [place]
+            self.assertEqual((await call("forward_geocode", place_name="Ikorodu"))["lng"], 3.5)
+            coords = dict(lat=6.6, lng=3.5)
+            get.return_value.json.return_value = place
+            self.assertEqual((await call("reverse_geocode", **coords))["formatted_address"], "Ikorodu")
+            get.return_value.json.return_value = {"current": {"temperature_2m": 27, "precipitation": 0}}
+            self.assertEqual((await call("get_weather_now", **coords))["current"]["precipitation"], 0)
+            self.assertIn("precipitation", get.call_args.kwargs["params"]["current"])
+            get.return_value.json.return_value = {"daily": {"precipitation_sum": [2]}}
+            self.assertIn("daily", await call("get_weather_forecast", days=1, **coords))
+            self.assertEqual(seen, {t.name for t in (await client.list_tools()).tools})
+
+    def test_invalid_inputs(self):
+        for value in (-1, 2.5, True, "NaN", "inf"):
+            args = dict(plant_count=value, area=1, area_unit="hectare")
+            self.assertIn("error", main.calculate_agro_metric("plant_density", args))
+        for value in ("2026-03-08T02:30", "2026-11-01T01:30"):
+            self.assertIn("error", main.get_timestamp(value, "America/New_York"))
+            self.assertIn("error", main.convert_time(value, "America/New_York", "UTC"))
