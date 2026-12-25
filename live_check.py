@@ -1,4 +1,5 @@
 """Optional provider probe. Uses public example locations and no credentials."""
+import argparse
 import asyncio
 import sys
 from pathlib import Path
@@ -7,9 +8,12 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 
-async def run():
-    server = StdioServerParameters(command=sys.executable, args=[str(Path(__file__).with_name("main.py"))],
-                                   env={"LOCATIONIQ_API_KEY": ""})
+async def run(installed=False):
+    server = StdioServerParameters(
+        command="farmerconnect-mcp" if installed else sys.executable,
+        args=[] if installed else [str(Path(__file__).resolve().with_name("main.py"))],
+        env={"LOCATIONIQ_API_KEY": ""},
+    )
     failed = []
     async with stdio_client(server) as streams, ClientSession(*streams) as client:
         await client.initialize()
@@ -34,4 +38,6 @@ async def run():
 
 
 if __name__ == "__main__":
-    asyncio.run(run())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--installed", action="store_true", help="Launch farmerconnect-mcp from PATH")
+    asyncio.run(run(parser.parse_args().installed))
