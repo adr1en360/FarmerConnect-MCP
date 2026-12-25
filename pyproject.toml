@@ -1,13 +1,16 @@
 [project]
 name = "farmerconnect-mcp"
-version = "0.1.0"
-description = "Add your description here"
+version = "0.2.0"
+description = "MCP tools for crop lookup, agricultural calculations, weather and geocoding"
 readme = "README.md"
-requires-python = ">=3.14"
+requires-python = ">=3.11"
 dependencies = [
-    "dotenv>=0.9.9",
-    "mcp[cli]>=1.20.0",
+    "httpx>=0.27,<1",
+    "mcp>=1.29,<2",
+    "python-dotenv>=1,<2",
     "pytz>=2025.2",
-    "requests>=2.32.5",
-    "requests-cache>=1.2.1",
 ]
+
+[tool.setuptools]
+# Run main.py from the checkout alongside crop_database.json.
+py-modules = []
