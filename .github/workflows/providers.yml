@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [live_check.py, .github/workflows/providers.yml]
+    paths: [live_check.py, farmerconnect_mcp/server.py, .github/workflows/providers.yml]
 permissions:
   contents: read
 jobs:

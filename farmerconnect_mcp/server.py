@@ -588,7 +588,7 @@ def watering_advice(crop_name: str, place_name: str) -> str:
     return (
         f"A user needs watering advice for '{crop_name}' in '{place_name}'. To answer this, you must follow these steps in order:\n"
         "1. First, call the `get_crop_info` tool with crop_name and location=place_name. Use only documented crop information.\n"
-        "2. Second, you must use the `forward_geocode` tool to get the latitude and longitude for the `place_name`.\n"
+        "2. Call the `forward_geocode` tool with the town and optional country_code. Stop on errors or ambiguous candidates and ask for clarification.\n"
         "3. Third, take the 'lat' and 'lng' from the geocode result and use them to call the `get_weather_forecast` tool for the next 3 days.\n"
         "4. If any tool fails or the location is unclear, stop and explain. Otherwise report "
         "daily.precipitation_sum by date with units. Ask about soil moisture and growth stage. "

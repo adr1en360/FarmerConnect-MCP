@@ -5,3 +5,8 @@
   Geocoding now contacts LocationIQ on each call, which may increase quota use.
 - Reject forecast lengths outside 1–16 days and redact geocoder failures.
 - Add offline MCP integration tests, a Python CI matrix and client setup examples.
+- Install the farmerconnect-mcp command with the five crop records bundled.
+- Use keyless town search when LocationIQ is unconfigured. Multiple matches require confirmation.
+- Include precipitation and its interval in current conditions. Retain legacy weather keys.
+- Supply complete area units for density. Invalid dimensions, fractional counts and ambiguous local times now return errors.
+- Verify all ten tools and eight prompts, with independent live provider probes.
