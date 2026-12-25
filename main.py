@@ -3,8 +3,9 @@ import json
 import logging
 import os
 from typing import Dict, Any
-import requests
-import requests_cache
+from pathlib import Path
+
+import httpx
 import pytz
 from dotenv import load_dotenv
 from mcp.server.fastmcp import FastMCP
@@ -17,15 +18,10 @@ logging.basicConfig(level=logging.INFO)
 load_dotenv()
 LOCATIONIQ_API_KEY = os.getenv("LOCATIONIQ_API_KEY")
 
-requests_cache.install_cache(
-    'location_cache',
-    backend='sqlite',
-    urls_expire_after={
-        'us1.locationiq.com': 2629746,  # Cache geocoding for 30 days
-        'default': 0
-    },
-    allowable_methods=['GET']  # Only cache GET requests
-)
+# HTTPX logs full query strings at INFO, including the LocationIQ key.
+logging.getLogger("httpx").setLevel(logging.WARNING)
+CROP_DB = Path(__file__).with_name("crop_database.json")
+TIMEOUT = 10.0
 
 # --- AGRICULTURAL TOOLS ---
 
@@ -45,18 +41,15 @@ def get_crop_info(crop_name: str, location: str) -> Dict[str, Any]:
     Returns:
         A dictionary containing details about the crop, or an error message.
     """
-    logging.info(f"Fetching info for crop '{crop_name}' in '{location}'")
     try:
-        with open('crop_database.json', 'r') as f:
+        with CROP_DB.open(encoding="utf-8") as f:
             crop_db = json.load(f)
 
-        crop_name_lower = crop_name.lower()
+        crop_name_lower = crop_name.strip().lower()
         if crop_name_lower in crop_db:
             return crop_db[crop_name_lower]
         else:
-            logging.info(f"Crop '{crop_name}' not found locally, using direct Wikipedia API.")
             try:
-                session = requests.Session()
                 url = "https://en.wikipedia.org/w/api.php"
                 params = {
                     "action": "query",
@@ -69,9 +62,9 @@ def get_crop_info(crop_name: str, location: str) -> Dict[str, Any]:
                     "redirects": 1,
                 }
                 headers = {
-                    'User-Agent': 'FarmerConnectMCP/1.0 (Agricultural Assistant; https://github.com/example/repo)'
+                    'User-Agent': 'FarmerConnectMCP/1.0 (Agricultural Assistant; https://github.com/adr1en360/FarmerConnect-MCP)'
                 }
-                response = session.get(url=url, params=params, headers=headers)
+                response = httpx.get(url, timeout=TIMEOUT, params=params, headers=headers)
                 response.raise_for_status()
                 data = response.json()
                 pages = data["query"]["pages"]
@@ -88,16 +81,15 @@ def get_crop_info(crop_name: str, location: str) -> Dict[str, Any]:
                     "summary": page["extract"],
                     "url": page["fullurl"]
                 }
-            except requests.exceptions.RequestException as e:
-                logging.error(f"Network error on Wikipedia request: {str(e)}")
+            except (httpx.HTTPError, ValueError):
+
                 return {"error": "Network error while contacting Wikipedia."}
 
     except FileNotFoundError:
         logging.error("crop_database.json not found.")
         return {"error": "Critical server error: Crop database is missing."}
     except Exception as e:
-        logging.error(f"An error occurred in get_crop_info: {str(e)}")
-        return {"error": f"An unexpected server error occurred: {str(e)}"}
+        return {"error": "Unable to read crop information."}
 
 
 @mcp.tool()
@@ -116,7 +108,6 @@ def calculate_agro_metric(calculation_type: str, inputs: Dict[str, Any]) -> Dict
         dict: A result dictionary with the computed value and unit,
               or an "error" key if the request is invalid.
     """
-    logging.info(f"Calculating agro metric '{calculation_type}' with inputs: {inputs}")
     try:
         if calculation_type == 'land_area':
             length = float(inputs['length'])
@@ -161,7 +152,7 @@ def calculate_agro_metric(calculation_type: str, inputs: Dict[str, Any]) -> Dict
 @mcp.tool()
 def get_weather_now(lat: float, lng: float) -> Dict[str, Any]:
     """
-    Fetches the current weather (temperature, precipitation, cloud cover, wind) from Open-Meteo.
+    Fetches the current weather (temperature, weather code, wind) from Open-Meteo.
 
     Args:
         lat (float): Latitude
@@ -178,16 +169,16 @@ def get_weather_now(lat: float, lng: float) -> Dict[str, Any]:
     }
 
     try:
-        response = requests.get(url, params=params)
+        response = httpx.get(url, params=params, timeout=TIMEOUT)
         response.raise_for_status()
         data = response.json()
         logging.info("API Request Successful!")
         logging.debug(json.dumps(data, indent=2))
         return data
 
-    except requests.exceptions.RequestException as e:
-        logging.error(f"Network error on weather request: {str(e)}")
-        return {"error": "Network error", "message": str(e)}
+    except (httpx.HTTPError, ValueError):
+
+        return {"error": "Weather service unavailable or invalid response."}
 
 @mcp.tool()
 def get_weather_forecast(lat: float, lng: float, days: int = 7) -> Dict[str, Any]:
@@ -203,6 +194,8 @@ def get_weather_forecast(lat: float, lng: float, days: int = 7) -> Dict[str, Any
         dict: The JSON data from the API, or an error dictionary.
     """
     url = "https://api.open-meteo.com/v1/forecast"
+    if not 1 <= days <= 16:
+        return {"error": "Forecast days must be between 1 and 16."}
     params = {
         "latitude": lat,
         "longitude": lng,
@@ -212,16 +205,16 @@ def get_weather_forecast(lat: float, lng: float, days: int = 7) -> Dict[str, Any
     }
 
     try:
-        response = requests.get(url, params=params)
+        response = httpx.get(url, params=params, timeout=TIMEOUT)
         response.raise_for_status()
         data = response.json()
         logging.info("API Request Successful!")
         logging.debug(json.dumps(data, indent=2))
         return data
 
-    except requests.exceptions.RequestException as e:
-        logging.error(f"Network error on weather request: {str(e)}")
-        return {"error": "Network error", "message": str(e)}
+    except (httpx.HTTPError, ValueError):
+
+        return {"error": "Weather service unavailable or invalid response."}
 
 
 @mcp.tool()
@@ -238,8 +231,7 @@ def forward_geocode(place_name: str) -> Dict[str, Any]:
     """
     if not LOCATIONIQ_API_KEY:
         return {"error": "Geocoding API key not configured on server."}
-    
-    logging.info(f"Geocoding place name: '{place_name}'")
+
     url = "https://us1.locationiq.com/v1/search"
     params = {
         'key': LOCATIONIQ_API_KEY,
@@ -248,12 +240,11 @@ def forward_geocode(place_name: str) -> Dict[str, Any]:
         'limit': 1  # controls how many result, we only want the top result
     }
     try:
-        response = requests.get(url, params=params)
+        response = httpx.get(url, params=params, timeout=TIMEOUT)
         response.raise_for_status()
         data = response.json()
 
         if not data:
-            logging.warning(f"Location not found for: '{place_name}'")
             return {"error": "Location not found.", "status": "NOT_FOUND"}
 
         top_result = data[0]
@@ -263,9 +254,8 @@ def forward_geocode(place_name: str) -> Dict[str, Any]:
             "lat": float(top_result.get('lat')),
             "lng": float(top_result.get('lon')),
         }
-    except Exception as e:
-        logging.error(f"Geocoding error: {str(e)}")
-        return {"error": f"Geocoding error: {str(e)}"}
+    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, AttributeError):
+        return {"error": "Geocoding service unavailable or invalid response."}
 
 
 @mcp.tool()
@@ -282,8 +272,7 @@ def reverse_geocode(lat: float, lng: float) -> Dict[str, Any]:
     """
     if not LOCATIONIQ_API_KEY:
         return {"error": "Geocoding API key not configured on server."}
-    
-    logging.info(f"Reverse geocoding for lat: {lat}, lng: {lng}")
+
     url = "https://us1.locationiq.com/v1/reverse"
     params = {
         'key': LOCATIONIQ_API_KEY,
@@ -293,13 +282,12 @@ def reverse_geocode(lat: float, lng: float) -> Dict[str, Any]:
     }
 
     try:
-        response = requests.get(url, params=params)
+        response = httpx.get(url, params=params, timeout=TIMEOUT)
         response.raise_for_status()
         data = response.json()
 
-        if 'error' in data:
-            logging.warning(f"Reverse geocoding returned error: {data['error']}")
-            return {"error": data['error'], "status": "ERROR"}
+        if not isinstance(data, dict) or not data.get("display_name"):
+            return {"error": "Location not found.", "status": "ERROR"}
 
         return {
             "lat": lat,
@@ -307,9 +295,8 @@ def reverse_geocode(lat: float, lng: float) -> Dict[str, Any]:
             "formatted_address": data.get('display_name'),
             "status": "OK"
         }
-    except Exception as e:
-        logging.error(f"Reverse geocoding error: {str(e)}")
-        return {"error": f"Reverse geocoding error: {str(e)}"}
+    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, AttributeError):
+        return {"error": "Geocoding service unavailable or invalid response."}
 
 # --- TIME UTILITY TOOLS ---
 
@@ -346,7 +333,6 @@ def relative_time(days: int = 0, hours: int = 0, minutes: int = 0) -> Dict[str, 
     Returns:
         A dictionary with the resulting relative datetime in UTC ISO format.
     """
-    logging.info(f"Calculating relative time with offset: {days}d, {hours}h, {minutes}m")
     try:
         delta = datetime.timedelta(days=days, hours=hours, minutes=minutes)
         now_utc = datetime.datetime.now(pytz.utc)
@@ -379,7 +365,6 @@ def get_timestamp(time_str: str, timezone: str = "UTC") -> Dict[str, Any]:
     Returns:
         A dictionary with the Unix timestamp.
     """
-    logging.info(f"Getting timestamp for '{time_str}' assuming timezone '{timezone}'")
     try:
         dt = datetime.datetime.fromisoformat(time_str)
 
@@ -425,7 +410,6 @@ def convert_time(time_str: str, from_timezone: str, to_timezone: str) -> Dict[st
     Returns:
         A dictionary with the converted time in ISO format.
     """
-    logging.info(f"Converting time '{time_str}' from {from_timezone} to {to_timezone}")
     try:
         # Get the timezone objects
         from_tz = pytz.timezone(from_timezone)
@@ -464,11 +448,10 @@ def convert_time(time_str: str, from_timezone: str, to_timezone: str) -> Dict[st
 def get_weather(place_name: str) -> str:
     """
     Get the current temperature and precipitation for a location.
-    
+
     Args:
         place_name: The city and country, e.g., 'Nairobi, Kenya' or 'Ikorodu, Nigeria'.
     """
-    logging.info(f"Received prompt: /get_weather for '{place_name}'")
     return (
         f"A user wants the current weather for '{place_name}'. "
         "First, you MUST use the `forward_geocode` tool to get the latitude and longitude. "
@@ -481,13 +464,12 @@ def get_weather(place_name: str) -> str:
 def calculate_land_area(length: float, width: float, unit: str) -> str:
     """
     Calculate the area of a rectangular piece of land.
-    
+
     Args:
         length: The length of the land.
         width: The width of the land.
         unit: The unit of measurement, e.g., 'meters', 'feet'.
     """
-    logging.info(f"Received prompt: /calculate_land_area")
     return (
         "A user wants to calculate land area. "
         f"Please call the `calculate_agro_metric` tool with "
@@ -501,13 +483,12 @@ def calculate_land_area(length: float, width: float, unit: str) -> str:
 def calculate_plant_density(plant_count: int, area: float, area_unit: str) -> str:
     """
     Calculate the plant density for a given area.
-    
+
     Args:
         plant_count: The total number of plants.
         area: The total area of the land.
         area_unit: The unit of the area, e.g., 'hectare', 'square meter'.
     """
-    logging.info(f"Received prompt: /calculate_plant_density")
     return (
         "A user wants to calculate plant density. "
         f"Please call the `calculate_agro_metric` tool with "
@@ -527,7 +508,6 @@ def estimate_yield(area: float, area_unit: str, avg_yield_per_unit: float) -> st
         area_unit (str): The unit of the area (e.g., 'hectare'). This is for user clarity.
         avg_yield_per_unit (float): The average yield in kg per that unit (e.g., 1500 kg per hectare).
     """
-    logging.info(f"Received prompt: /estimate_yield")
     return (
         "A user wants to estimate crop yield. "
         f"Please call the `calculate_agro_metric` tool with "
@@ -542,11 +522,10 @@ def estimate_yield(area: float, area_unit: str, avg_yield_per_unit: float) -> st
 def convert_kg_to_lbs(value_kg: float) -> str:
     """
     Convert a weight value from kilograms (kg) to pounds (lbs).
-    
+
     Args:
         value_kg (float): The weight in kilograms.
     """
-    logging.info(f"Received prompt: /convert_kg_to_lbs")
     return (
         "A user wants to convert weight from kg to lbs. "
         f"Please call the `calculate_agro_metric` tool with "
@@ -560,11 +539,10 @@ def convert_kg_to_lbs(value_kg: float) -> str:
 def convert_meters_to_feet(value_meters: float) -> str:
     """
     Convert a length value from meters (m) to feet (ft).
-    
+
     Args:
         value_meters (float): The length in meters.
     """
-    logging.info(f"Received prompt: /convert_meters_to_feet")
     return (
         "A user wants to convert length from meters to feet. "
         f"Please call the `calculate_agro_metric` tool with "
@@ -578,13 +556,12 @@ def convert_meters_to_feet(value_meters: float) -> str:
 def convert_timezone(time_str: str, from_timezone: str, to_timezone: str) -> str:
     """
     Convert a time from one timezone to another.
-    
+
     Args:
         time_str: The time to convert, in 'YYYY-MM-DDTHH:MM:SS' format (e.g., '2025-11-04T15:30:00').
         from_timezone: The original timezone (e.g., 'Africa/Lagos').
         to_timezone: The target timezone (e.g., 'Africa/Nairobi').
     """
-    logging.info(f"Received prompt: /convert_timezone")
     return (
         "A user wants to convert a time. "
         f"Please call the `convert_time` tool with "
@@ -602,7 +579,6 @@ def watering_advice(crop_name: str, place_name: str) -> str:
         crop_name (str): The name of the crop (e.g., 'maize').
         place_name (str): The location of the crop (e.g., 'Nairobi, Kenya').
     """
-    logging.info(f"Received prompt: /watering_advice for '{crop_name}' in '{place_name}'")
     return (
         f"A user needs watering advice for '{crop_name}' in '{place_name}'. To answer this, you must follow these steps in order:\n"
         "1. First, call the `get_crop_info` tool with the `crop_name`. From the result, find the general `water_needs` of the crop.\n"

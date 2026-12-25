@@ -3,103 +3,63 @@
 [![smithery badge](https://smithery.ai/badge/@adr1en360/farmerconnect-mcp)](https://smithery.ai/server/@adr1en360/farmerconnect-mcp)
 [![Hosted on Smithery](https://img.shields.io/badge/Hosted%20on-Smithery-0047BB?style=flat)](https://smithery.ai/)
 
-A Model Context Protocol (MCP) service that provides agricultural calculations and location-based weather data for AI agents to assist farmers.
+A local Python MCP server for farm calculations, crop reference data and weather queries.
+For example, ask a client to calculate the area of a 20 m by 30 m plot, then
+look up maize in the local database. The expected area is 600 square metres.
 
-## Hosted on Smithery
+## Start on Windows
 
-This MCP is proudly hosted on the Smithery platform, which simplifies the deployment and management of MCP services.
+Use Python 3.11 or later. In PowerShell run
 
-## Features
+```powershell
+git clone https://github.com/adr1en360/FarmerConnect-MCP.git
+cd FarmerConnect-MCP
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install .
+.\.venv\Scripts\python.exe -m unittest -v test_server
+.\.venv\Scripts\python.exe main.py
+```
 
-- **Agricultural Calculations**
-  - Land area computation
-  - Plant density calculations
-  - Yield estimations
-  - Unit conversions (weight and length)
+On Linux or macOS use `python3 -m venv .venv` and substitute
+`.venv/bin/python` for the Windows interpreter above. Installation sets up
+dependencies. Keep main.py and crop_database.json together in the checkout.
+The server waits for an MCP client on stdio. Stop a manual run with Ctrl+C.
 
-- **Weather Services**
-  - Current weather data (temperature and precipitation)
-  - Location-based weather information
+## Connect a client
 
-- **Geolocation Services**
-  - Forward geocoding (place name to coordinates)
-  - Reverse geocoding (coordinates to place name)
-  - Location caching for improved performance
+Replace both paths with absolute paths on your machine. Merge the entry into
+your existing configuration and restart the client.
 
-## Usage
+Claude Desktop configuration
 
-This MCP is designed to be used with AI agents on the Smithery platform. To use it, you will need to:
+```json
+{"mcpServers":{"farmerconnect":{"command":"C:/src/FarmerConnect-MCP/.venv/Scripts/python.exe","args":["C:/src/FarmerConnect-MCP/main.py"]}}}
+```
 
-1.  **Deploy the MCP on Smithery:** Follow the Smithery documentation to deploy this repository as an MCP service.
-2.  **Connect your AI agent:** Once deployed, you can connect your AI agent to the MCP endpoint provided by Smithery.
+VS Code workspace file .vscode/mcp.json
 
-### Available Tools
+```json
+{"servers":{"farmerconnect":{"type":"stdio","command":"C:/src/FarmerConnect-MCP/.venv/Scripts/python.exe","args":["C:/src/FarmerConnect-MCP/main.py"]}}}
+```
 
-#### 1. `calculate_agro_metric`
-Performs basic agricultural calculations and unit conversions.
+## Tools and data boundaries
 
-- **`calculation_type`** (str): The type of calculation to perform.
-  - `land_area`: Calculates the area of a rectangular plot of land.
-    - **`inputs`**:
-      - `length` (float): The length of the land.
-      - `width` (float): The width of the land.
-      - `unit` (str): The unit of measurement (e.g., "meters").
-  - `plant_density`: Calculates the number of plants per unit area.
-    - **`inputs`**:
-      - `plant_count` (int): The total number of plants.
-      - `area` (float): The total area of the land.
-      - `area_unit` (str): The unit of area (e.g., "hectare").
-  - `yield_estimate`: Estimates the total yield from a given area.
-    - **`inputs`**:
-      - `area` (float): The total area of the land.
-      - `avg_yield_per_unit` (float): The average yield per unit of area.
-  - `convert_weight`: Converts weight between kilograms and pounds.
-    - **`inputs`**:
-      - `value` (float): The value to convert.
-      - `from_unit` (str): The starting unit (`kg` or `lbs`).
-      - `to_unit` (str): The target unit (`kg` or `lbs`).
-  - `convert_length`: Converts length between meters and feet.
-    - **`inputs`**:
-      - `value` (float): The value to convert.
-      - `from_unit` (str): The starting unit (`meters` or `feet`).
-      - `to_unit` (str): The target unit (`meters` or `feet`).
+- calculate_agro_metric handles area, density, yield and conversions from kg to pounds or metres to feet.
+- get_crop_info reads maize, cassava, yams, sorghum and millet locally.
+  Other crop names go to Wikipedia. The location argument does not tailor local records.
+- get_weather_now and get_weather_forecast send coordinates to Open-Meteo.
+  Forecasts accept 1 through 16 days.
+- forward_geocode and reverse_geocode send queries to LocationIQ.
+  Set LOCATIONIQ_API_KEY in a private .env beside main.py for these tools only.
+- get_current_datetime, relative_time, get_timestamp and convert_time run locally.
 
-#### 2. `get_weather_now`
-Fetches the current weather (temperature and precipitation) for a given location.
+Try the watering_advice prompt with a crop and place. It requires a client
+that can follow the prompt and call tools. Check regional conditions before
+relying on general crop information.
 
-- **`lat`** (float): Latitude of the location.
-- **`lng`** (float): Longitude of the location.
+## Open work
 
-#### 3. `forward_geocode`
-Converts a place name into geographic coordinates (latitude and longitude).
+Verify the hosted Smithery deployment separately from stdio, add regional
+sources for crop records, and test ambiguous local times across daylight saving changes.
 
-- **`place_name`** (str): The human-readable location name.
-
-#### 4. `reverse_geocode`
-Converts geographic coordinates into a human-readable place name.
-
-- **`lat`** (float): Latitude.
-- **`lng`** (float): Longitude.
-
-#### 5. `get_current_datetime`
-Gets the server's current date and time.
-
-## API Dependencies
-
-- Open-Meteo API (weather data)
-- LocationIQ API (geocoding services)
-
-## Caching
-
-The service implements request caching for location queries:
-- Cache duration: 48 hours for LocationIQ requests
-- Cache storage: SQLite backend
-- Cached methods: GET requests only
-
-## License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
----
-
-For more information about Model Context Protocol, visit the [official MCP documentation](https://github.com/microsoft/semantic-kernel/tree/main/python/semantic-kernel/semantic_kernel/connectors/ai/open_ai/model_context_protocol).
+[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Apache 2.0](LICENSE)
