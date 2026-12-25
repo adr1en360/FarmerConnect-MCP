@@ -20,4 +20,4 @@ jobs:
       - run: ruff check farmerconnect_mcp main.py test_*.py live_check.py usage_example.py
       - name: Check installed package outside checkout
         working-directory: ${{ runner.temp }}
-        run: python "$GITHUB_WORKSPACE/usage_example.py"
+        run: python -I "$GITHUB_WORKSPACE/usage_example.py"

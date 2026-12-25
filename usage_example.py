@@ -9,6 +9,20 @@ async def run_example():
     server = StdioServerParameters(command="farmerconnect-mcp")
     async with stdio_client(server) as streams, ClientSession(*streams) as client:
         await client.initialize()
+        tools = {tool.name for tool in (await client.list_tools()).tools}
+        prompts = {prompt.name for prompt in (await client.list_prompts()).prompts}
+        resources = (await client.list_resources()).resources
+        print(f"Discovered {len(tools)} tools, {len(prompts)} prompts and {len(resources)} resources")
+        if not {"get_crop_info", "calculate_agro_metric"} <= tools or "watering_advice" not in prompts:
+            raise RuntimeError("Required MCP capabilities are missing")
+
+        invalid = await client.call_tool("calculate_agro_metric", {
+            "calculation_type": "plant_density",
+            "inputs": {"area": 0, "area_unit": "hectare", "plant_count": 10},
+        })
+        if invalid.isError or not invalid.structuredContent["result"].get("error"):
+            raise RuntimeError("Expected a structured error for zero area")
+        # Use the same session to check recovery after a rejected calculation.
         crop = await client.call_tool("get_crop_info", {"crop_name": "maize", "location": "Nigeria"})
         if crop.isError or "planting" not in crop.structuredContent["result"]:
             raise RuntimeError("Installed crop lookup failed")
@@ -21,7 +35,11 @@ async def run_example():
             raise RuntimeError("Land area contract changed")
         print("Plot area:", area.structuredContent["result"])
         prompt = await client.get_prompt("watering_advice", {"crop_name": "maize", "place_name": "Ikorodu"})
-        print("Instructions for the host, not a live forecast:", prompt.messages[0].content.text)
+        instructions = prompt.messages[0].content.text
+        for term in ("maize", "Ikorodu", "get_weather_forecast"):
+            if term not in instructions:
+                raise RuntimeError(f"Watering prompt missing {term}")
+        print("Instructions for the host, not a live forecast:", instructions)
 
 
 if __name__ == "__main__":
