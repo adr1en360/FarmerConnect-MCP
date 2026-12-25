@@ -11,6 +11,18 @@ dependencies = [
     "pytz>=2025.2",
 ]
 
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project.scripts]
+farmerconnect-mcp = "farmerconnect_mcp.server:start"
+
 [tool.setuptools]
-# Run main.py from the checkout alongside crop_database.json.
-py-modules = []
+packages = ["farmerconnect_mcp"]
+
+[tool.setuptools.package-data]
+farmerconnect_mcp = ["crop_database.json"]
+
+[tool.ruff.lint]
+select = ["E9", "F63", "F7", "F82", "F841"]

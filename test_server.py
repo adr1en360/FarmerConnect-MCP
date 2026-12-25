@@ -8,14 +8,14 @@ import httpx
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-import main
+from farmerconnect_mcp import server as main
 
 
 class ServerTests(unittest.IsolatedAsyncioTestCase):
     async def test_stdio_from_another_directory(self):
         with tempfile.TemporaryDirectory() as cwd:
             server = StdioServerParameters(
-                command=sys.executable, args=[str(Path(main.__file__).resolve())], cwd=cwd
+                command=sys.executable, args=[str(Path(__file__).resolve().with_name("main.py"))], cwd=cwd
             )
             async with stdio_client(server) as streams, ClientSession(*streams) as client:
                 await client.initialize()
@@ -30,7 +30,7 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("planting", result.structuredContent["result"])
 
     @patch.object(main, "LOCATIONIQ_API_KEY", "test-secret")
-    @patch("main.httpx.get", side_effect=httpx.ReadTimeout("key=test-secret"))
+    @patch("farmerconnect_mcp.server.httpx.get", side_effect=httpx.ReadTimeout("key=test-secret"))
     def test_geocoder_timeout(self, get):
         for result in (main.forward_geocode("Lagos"), main.reverse_geocode(6, 3)):
             self.assertIn("error", result)
@@ -38,7 +38,7 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(get.call_args.kwargs["timeout"], 10)
 
     @patch.object(main, "LOCATIONIQ_API_KEY", None)
-    @patch("main.httpx.get")
+    @patch("farmerconnect_mcp.server.httpx.get")
     def test_local_errors(self, get):
         self.assertIn("error", main.reverse_geocode(6, 3))
         for days in (0, 17):
@@ -51,7 +51,7 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(result, {"area": 600, "unit": "square meters"})
 
-    @patch("main.httpx.get")
+    @patch("farmerconnect_mcp.server.httpx.get")
     def test_weather(self, get):
         get.return_value.json.return_value = {"daily": {"precipitation_sum": [2]}}
         result = main.get_weather_forecast(6, 3, 1)

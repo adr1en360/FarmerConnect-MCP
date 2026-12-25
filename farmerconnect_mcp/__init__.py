@@ -1,0 +1,1 @@
+"""FarmerConnect agricultural MCP service."""

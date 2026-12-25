@@ -16,3 +16,8 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: python -m pip install .
       - run: python -m unittest discover -v
+      - run: python -m pip install ruff
+      - run: ruff check farmerconnect_mcp main.py test_*.py live_check.py
+      - name: Check installed package outside checkout
+        working-directory: ${{ runner.temp }}
+        run: python -c "from farmerconnect_mcp.server import get_crop_info; assert 'planting' in get_crop_info('maize', 'Nigeria')"

@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 from mcp.shared.memory import create_connected_server_and_client_session
 
-import main
+from farmerconnect_mcp import server as main
 
 
 class Contract(unittest.IsolatedAsyncioTestCase):
@@ -26,7 +26,7 @@ class Contract(unittest.IsolatedAsyncioTestCase):
             self.assertIn("current.precipitation", rendered["get_weather"])
 
     @patch.object(main, "LOCATIONIQ_API_KEY", "fixture")
-    @patch("main.httpx.get")
+    @patch("farmerconnect_mcp.server.httpx.get")
     async def test_tools(self, get):
         async with create_connected_server_and_client_session(main.mcp) as client:
             seen = set()
@@ -78,7 +78,7 @@ class Contract(unittest.IsolatedAsyncioTestCase):
             self.assertIn("error", main.convert_time(value, "America/New_York", "UTC"))
 
     @patch.object(main, "LOCATIONIQ_API_KEY", None)
-    @patch("main.httpx.get")
+    @patch("farmerconnect_mcp.server.httpx.get")
     def test_town_lookup(self, get):
         town = dict(name="Ikorodu", latitude=6.6, longitude=3.5, country="Nigeria")
         get.return_value.json.return_value = {"results": [town]}

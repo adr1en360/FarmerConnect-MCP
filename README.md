@@ -21,8 +21,8 @@ py -3.12 -m venv .venv
 ```
 
 On Linux or macOS use `python3 -m venv .venv` and substitute
-`.venv/bin/python` for the Windows interpreter above. Installation sets up
-dependencies. Keep main.py and crop_database.json together in the checkout.
+`.venv/bin/python` for the Windows interpreter above. Installation includes the farmerconnect-mcp command and
+dependencies. Use farmerconnect-mcp from the activated environment or run main.py from the checkout.
 The server waits for an MCP client on stdio. Stop a manual run with Ctrl+C.
 
 ## Connect a client
