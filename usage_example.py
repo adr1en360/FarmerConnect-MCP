@@ -1,5 +1,6 @@
 """Run a real, offline MCP client against the installed command."""
 import asyncio
+import json
 import tempfile
 from pathlib import Path
 
@@ -12,7 +13,9 @@ async def run_example():
     async with stdio_client(server) as streams, ClientSession(*streams) as client:
         await client.initialize()
         tools = {tool.name for tool in (await client.list_tools()).tools}
-        if "register_farm" in tools:
+        if {"register_farm", "record_farm_activity", "list_farm_activities"} & tools or (
+            await client.list_resource_templates()
+        ).resourceTemplates:
             raise RuntimeError("Persistence enabled without opt-in")
         prompts = {prompt.name for prompt in (await client.list_prompts()).prompts}
         resources = (await client.list_resources()).resources
@@ -101,18 +104,51 @@ async def profile_example():
                         raise RuntimeError(f"{tool} failed")
                     return reply.structuredContent["result"]
 
+                async def read(identifier, kind):
+                    reply = await client.read_resource(f"farm://local/{identifier}/{kind}")
+                    item, = reply.contents
+                    if item.mimeType != "application/json":
+                        raise RuntimeError("Unexpected farm resource type")
+                    return json.loads(item.text)
+
+                templates = (await client.list_resource_templates()).resourceTemplates
+                if {t.uriTemplate for t in templates} != {
+                    "farm://local/{farm_id}/profile", "farm://local/{farm_id}/activities"
+                } or (await client.list_resources()).resources:
+                    raise RuntimeError("Unexpected resource discovery")
                 if phase == 0:
                     bad = await call("register_farm", **dict(profile, area_ha=-1))
                     if "error" not in bad:
                         raise RuntimeError("Negative area accepted")
                     farm_id = (await call("register_farm", **profile))["farm_id"]
+                    event = dict(farm_id=farm_id, activity="Sowed maize", activity_date="2026-02-29")
+                    if "error" not in await call("record_farm_activity", **event):
+                        raise RuntimeError("Invalid date accepted")
+                    event["activity_date"] = "2026-02-28"
+                    entry = await call("record_farm_activity", **event)
+                    if entry != dict(activity_id=1, activity="Sowed maize", activity_date="2026-02-28"):
+                        raise RuntimeError("Unexpected saved entry")
+                history = await call("list_farm_activities", farm_id=farm_id)
+                if history != await read(farm_id, "activities"):
+                    raise RuntimeError("Activity resource mismatch")
+                if phase == 2:
+                    if "error" not in history or "error" not in await call("record_farm_activity", **event):
+                        raise RuntimeError("Activity crossed directory boundary")
+                elif history != {"activities": [entry], "next_offset": None}:
+                    raise RuntimeError("Activity missing or changed")
                 listed = (await call("list_farms"))["farms"]
                 saved = await call("get_farm_profile", farm_id=farm_id)
+                if saved != await read(farm_id, "profile"):
+                    raise RuntimeError("Profile resource mismatch")
                 if phase == 2:
                     if listed or "error" not in saved:
                         raise RuntimeError("Farm leaked across directories")
                 elif saved != dict(profile, farm_id=farm_id) or listed != [dict(name=profile["name"], farm_id=farm_id)]:
                     raise RuntimeError("Profile changed or missing")
+                if phase == 1:
+                    other = await call("register_farm", **dict(profile, name="Synthetic B"))
+                    if (await read(other["farm_id"], "activities")) != {"activities": [], "next_offset": None}:
+                        raise RuntimeError("Activity leaked between farms")
         print("Farm restart and directory isolation passed")
 
 
