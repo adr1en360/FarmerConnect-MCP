@@ -75,6 +75,9 @@ The Python SDK returns a dictionary under `reply.structuredContent["result"]`.
 Check `reply.isError` first, then the dictionary's `error` field.
 For ambiguous towns, ask the user to choose from `candidates` before passing coordinates to weather tools.
 Use a town name such as Ikorodu with `country_code="NG"` for keyless search.
+If a provider returns invalid coordinates or a blank address, the entire lookup
+fails. Ask for clarification or retry later before requesting weather.
+For keyed deployments check [LocationIQ attribution](https://locationiq.com/attribution).
 A town centre is an approximation, not a farm boundary.
 
 For current conditions use `current.temperature_2m` and `current.precipitation` with

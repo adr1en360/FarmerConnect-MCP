@@ -12,8 +12,10 @@ from dotenv import load_dotenv
 from mcp.server.fastmcp import FastMCP
 
 if __package__:
+    from .geocoding import Geocoder, GeocodingUnavailable, LocationIQ, OpenMeteoGeocoder
     from .weather import OpenMeteo, WeatherProvider, WeatherUnavailable
 else:  # Direct execution of server.py from a checkout
+    from geocoding import Geocoder, GeocodingUnavailable, LocationIQ, OpenMeteoGeocoder
     from weather import OpenMeteo, WeatherProvider, WeatherUnavailable
 
 mcp = FastMCP("farmerconnect-mcp")
@@ -201,39 +203,18 @@ def forward_geocode(place_name: str, country_code: str = "") -> Dict[str, Any]:
     code = country_code.strip().upper()
     if len(query) < 2 or (code and not (len(code) == 2 and code.isascii() and code.isalpha())):
         return {"error": "Supply a place and optionally a two-letter country code."}
-    if LOCATIONIQ_API_KEY:
-        url = "https://us1.locationiq.com/v1/search"
-        params = dict(key=LOCATIONIQ_API_KEY, q=query, format="json", limit=3)
-        if code:
-            params["countrycodes"] = code.lower()
-    else:
-        url = "https://geocoding-api.open-meteo.com/v1/search"
-        params = dict(name=query, count=3, language="en")
-        if code:
-            params["countryCode"] = code
+    provider: Geocoder = (
+        LocationIQ(LOCATIONIQ_API_KEY, TIMEOUT) if LOCATIONIQ_API_KEY else OpenMeteoGeocoder(TIMEOUT)
+    )
     try:
-        response = httpx.get(url, params=params, timeout=TIMEOUT)
-        response.raise_for_status()
-        data = response.json()
-        rows = data if LOCATIONIQ_API_KEY else data.get("results", [])
-        matches = []
-        for row in rows:
-            if LOCATIONIQ_API_KEY:
-                address, lat, lng = row["display_name"], float(row["lat"]), float(row["lon"])
-            else:
-                address = ", ".join(filter(None, (row["name"], row.get("admin1"), row.get("country"))))
-                lat, lng = float(row["latitude"]), float(row["longitude"])
-            if not address or not valid_coordinates(lat, lng):
-                raise ValueError
-            matches.append(dict(formatted_address=address, lat=lat, lng=lng))
-        if not matches:
-            return {"error": "Location not found.", "status": "NOT_FOUND"}
-        if len(matches) > 1:
-            return {"error": "Confirm a location before proceeding.", "candidates": matches}
-        return dict(place_name=query, source="LocationIQ" if LOCATIONIQ_API_KEY else "Open-Meteo",
-                    **matches[0])
-    except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
+        matches = [match.model_dump() for match in provider.search(query, code)]
+    except GeocodingUnavailable:
         return {"error": "Geocoding service unavailable or invalid response."}
+    if not matches:
+        return {"error": "Location not found.", "status": "NOT_FOUND"}
+    if len(matches) > 1:
+        return {"error": "Confirm a location before proceeding.", "candidates": matches}
+    return dict(place_name=query, source=provider.source, **matches[0])
 
 
 @mcp.tool()
@@ -253,30 +234,14 @@ def reverse_geocode(lat: float, lng: float) -> Dict[str, Any]:
     if not LOCATIONIQ_API_KEY:
         return {"error": "Geocoding API key not configured on server."}
 
-    url = "https://us1.locationiq.com/v1/reverse"
-    params = {
-        'key': LOCATIONIQ_API_KEY,
-        'lat': lat,
-        'lon': lng,
-        'format': 'json'
-    }
-
     try:
-        response = httpx.get(url, params=params, timeout=TIMEOUT)
-        response.raise_for_status()
-        data = response.json()
-
-        if not isinstance(data, dict) or not data.get("display_name"):
-            return {"error": "Location not found.", "status": "ERROR"}
-
-        return {
-            "lat": lat,
-            "lng": lng,
-            "formatted_address": data.get('display_name'),
-            "status": "OK"
-        }
-    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, AttributeError):
+        address = LocationIQ(LOCATIONIQ_API_KEY, TIMEOUT).reverse(lat, lng)
+    except GeocodingUnavailable:
         return {"error": "Geocoding service unavailable or invalid response."}
+    if address is None:
+        return {"error": "Location not found.", "status": "ERROR"}
+    return {"lat": lat, "lng": lng, "formatted_address": address, "status": "OK"}
+
 
 # --- TIME UTILITY TOOLS ---
 

@@ -12,3 +12,4 @@
 - Verify all ten tools and eight prompts, with independent live provider probes.
 - Validate Open-Meteo rainfall and consecutive forecast dates in a separate weather provider.
   Incomplete or invalid rainfall series now return a tool error. Valid zeroes and legacy keys are preserved.
+- Validate geocoding responses before returning candidates. Boolean coordinates and blank address labels now produce errors.

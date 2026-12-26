@@ -104,3 +104,26 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("error", result)
             self.assertNotIn("private", str(result))
         self.assertEqual(get.call_args.kwargs["params"]["forecast_days"], 7)
+
+    @patch("farmerconnect_mcp.geocoding.httpx.get")
+    def test_invalid_geocoding_coordinates(self, get):
+        for value in (True, False, float("nan"), float("inf"), 91, -91):
+            for key in (None, "fixture"):
+                with self.subTest(value=value, keyed=bool(key)), patch.object(main, "LOCATIONIQ_API_KEY", key):
+                    get.return_value.json.return_value = (
+                        [dict(display_name="Test", lat=value, lon="0")] if key else
+                        {"results": [dict(name="Test", latitude=value, longitude=0)]}
+                    )
+                    self.assertIn("error", main.forward_geocode("Test"))
+
+    @patch.object(main, "LOCATIONIQ_API_KEY", "fixture")
+    @patch("farmerconnect_mcp.geocoding.httpx.get")
+    def test_locationiq_labels_and_filter(self, get):
+        for label in ("  ", True, ["Test"]):
+            get.return_value.json.return_value = {"display_name": label}
+            self.assertIn("error", main.reverse_geocode(0, 0))
+        get.return_value.json.return_value = [dict(display_name=" Test ", lat="0", lon="0")]
+        result = main.forward_geocode("Test", "NG")
+        self.assertEqual(get.call_args.kwargs["params"]["countrycodes"], "ng")
+        self.assertEqual(result, dict(place_name="Test", source="LocationIQ",
+                                      lat=0, lng=0, formatted_address="Test"))
