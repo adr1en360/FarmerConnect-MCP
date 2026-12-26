@@ -87,11 +87,12 @@ async def run_example():
             if term not in instructions:
                 raise RuntimeError(f"Watering prompt missing {term}")
         print("Instructions for the host, not a live forecast:", instructions)
+        return field["area_ha"]
 
 
-async def profile_example():
+async def profile_example(area_ha):
     with tempfile.TemporaryDirectory() as tmp:
-        profile = {"name": "Synthetic A", "crop": "maize", "area_ha": 1.5}
+        profile = {"name": "Synthetic A", "crop": "maize", "area_ha": area_ha}
         for phase, folder in enumerate(("a", "a", "b")):
             directory = Path(tmp).resolve() / folder
             server = StdioServerParameters(command="farmerconnect-mcp", args=["--farm-dir", str(directory)])
@@ -146,6 +147,12 @@ async def profile_example():
                 elif saved != dict(profile, farm_id=farm_id) or listed != [dict(name=profile["name"], farm_id=farm_id)]:
                     raise RuntimeError("Profile changed or missing")
                 if phase == 1:
+                    density = await call("calculate_agro_metric", calculation_type="plant_density",
+                                         inputs={"plant_count": 1000, "area": saved["area_ha"],
+                                                 "area_unit": "hectare"})
+                    if density["unit"] != "plants per hectare" or not 1083.2 < density["density"] < 1083.3:
+                        raise RuntimeError("Measured hectares did not survive the profile restart")
+                    print("Density from restored field:", density)
                     other = await call("register_farm", **dict(profile, name="Synthetic B"))
                     if (await read(other["farm_id"], "activities")) != {"activities": [], "next_offset": None}:
                         raise RuntimeError("Activity leaked between farms")
@@ -153,5 +160,5 @@ async def profile_example():
 
 
 if __name__ == "__main__":
-    asyncio.run(run_example())
-    asyncio.run(profile_example())
+    measured_ha = asyncio.run(run_example())
+    asyncio.run(profile_example(measured_ha))

@@ -1,6 +1,8 @@
 [project]
 name = "farmerconnect-mcp"
 version = "0.2.0"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 description = "MCP tools for crop lookup, agricultural calculations, weather and geocoding"
 readme = "README.md"
 requires-python = ">=3.11"

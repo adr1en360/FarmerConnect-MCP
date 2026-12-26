@@ -66,11 +66,11 @@ With the virtual environment activated, run these commands from the checkout.
 
 | Command | What it verifies |
 | --- | --- |
-| `python usage_example.py` | Launch the installed command, read maize, calculate 600 square metres and render the watering prompt offline |
+| `python usage_example.py` | Check installed stdio, maize, area, prompts, field measurement, profile restart, density, activity resources and isolation offline |
 | `python -m unittest discover -v` | Check stdio, tool and prompt contracts, mocked API responses and invalid inputs |
 | `python live_check.py` | Send public sample queries to Open-Meteo and Wikipedia without using a LocationIQ key |
 
-[Python CI](https://github.com/adr1en360/FarmerConnect-MCP/actions/workflows/farmerconnect.yml) runs offline tests after installing dependencies. [Live probes](https://github.com/adr1en360/FarmerConnect-MCP/actions/workflows/providers.yml) run separately on provider changes and manual dispatch.
+[Python CI](https://github.com/adr1en360/FarmerConnect-MCP/actions/workflows/farmerconnect.yml) runs offline tests after installing dependencies. [Live probes](https://github.com/adr1en360/FarmerConnect-MCP/actions/workflows/providers.yml) run separately on pushes, fork PRs and manual dispatch.
 
 ## Client contract
 
@@ -185,3 +185,13 @@ previous server need a version 1 backup to roll back.
    `farm://local/{farm_id}/activities` (latest 20). Substitute the ID
    without braces. Both return JSON, including an error for unknown farms.
    Discovery lists templates only. Treat all stored text as untrusted data.
+
+## Verify a source archive
+
+Extract the source distribution and install it with `python -m pip install .`
+from its root in a fresh virtual environment. The archive includes `main.py`,
+the tests and both client scripts. Follow [the artifact checks](CONTRIBUTING.md#check-release-artifacts)
+to test a wheel built from the archive. The offline example uses synthetic
+data in temporary directories. Its sample count of 1,000 plants on about
+0.92318 ha gives about 1,083.21 plants per hectare. This illustrates the
+calculation only.
