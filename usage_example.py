@@ -35,6 +35,11 @@ async def run_example():
         if invalid.isError or not invalid.structuredContent["result"].get("error"):
             raise RuntimeError("Expected a structured error for zero area")
         # Use the same session to check recovery after a rejected calculation.
+        rejected = await client.call_tool(
+            "get_crop_info", {"crop_name": "Rice|Wheat", "location": "Nigeria"}
+        )
+        if rejected.isError or not rejected.structuredContent["result"].get("error"):
+            raise RuntimeError("Expected a structured error for multiple crop titles")
         crop = await client.call_tool("get_crop_info", {"crop_name": "maize", "location": "Nigeria"})
         if crop.isError or "planting" not in crop.structuredContent["result"]:
             raise RuntimeError("Installed crop lookup failed")

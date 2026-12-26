@@ -1,21 +1,21 @@
 import datetime
-import json
 import logging
 import os
 import math
 from typing import Dict, Any
 from pathlib import Path
 
-import httpx
 import pytz
 from dotenv import load_dotenv
 from mcp.server.fastmcp import FastMCP
 
 if __package__:
     from .geocoding import Geocoder, GeocodingUnavailable, LocationIQ, OpenMeteoGeocoder
+    from .crops import CropProvider, CropUnavailable, LocalCrops, Wikipedia
     from .weather import OpenMeteo, WeatherProvider, WeatherUnavailable
 else:  # Direct execution of server.py from a checkout
     from geocoding import Geocoder, GeocodingUnavailable, LocationIQ, OpenMeteoGeocoder
+    from crops import CropProvider, CropUnavailable, LocalCrops, Wikipedia
     from weather import OpenMeteo, WeatherProvider, WeatherUnavailable
 
 mcp = FastMCP("farmerconnect-mcp")
@@ -30,6 +30,7 @@ LOCATIONIQ_API_KEY = os.getenv("LOCATIONIQ_API_KEY")
 logging.getLogger("httpx").setLevel(logging.WARNING)
 CROP_DB = Path(__file__).with_name("crop_database.json")
 TIMEOUT = 10.0
+crop_providers: tuple[CropProvider, ...] = (LocalCrops(CROP_DB), Wikipedia(TIMEOUT))
 
 # --- AGRICULTURAL TOOLS ---
 
@@ -49,55 +50,17 @@ def get_crop_info(crop_name: str, location: str) -> Dict[str, Any]:
     Returns:
         A dictionary containing details about the crop, or an error message.
     """
+    name = crop_name.strip()
+    if not name or "|" in name or "\x1f" in name:
+        return {"error": "Supply one non-empty crop name."}
     try:
-        with CROP_DB.open(encoding="utf-8") as f:
-            crop_db = json.load(f)
-
-        crop_name_lower = crop_name.strip().lower()
-        if crop_name_lower in crop_db:
-            return crop_db[crop_name_lower]
-        else:
-            try:
-                url = "https://en.wikipedia.org/w/api.php"
-                params = {
-                    "action": "query",
-                    "format": "json",
-                    "titles": crop_name,
-                    "prop": "extracts|info",
-                    "exintro": True,
-                    "explaintext": True,
-                    "inprop": "url",
-                    "redirects": 1,
-                }
-                headers = {
-                    'User-Agent': 'FarmerConnectMCP/1.0 (Agricultural Assistant; https://github.com/adr1en360/FarmerConnect-MCP)'
-                }
-                response = httpx.get(url, timeout=TIMEOUT, params=params, headers=headers)
-                response.raise_for_status()
-                data = response.json()
-                pages = data["query"]["pages"]
-                page_id = next(iter(pages))
-
-                if page_id == "-1":
-                     logging.warning(f"Wikipedia page not found for '{crop_name}'")
-                     return {"error": f"Crop '{crop_name}' not found in local database or on Wikipedia."}
-
-                page = pages[page_id]
-                return {
-                    "source": "Wikipedia",
-                    "crop_name": page["title"],
-                    "summary": page["extract"],
-                    "url": page["fullurl"]
-                }
-            except (httpx.HTTPError, ValueError):
-
-                return {"error": "Network error while contacting Wikipedia."}
-
-    except FileNotFoundError:
-        logging.error("crop_database.json not found.")
-        return {"error": "Critical server error: Crop database is missing."}
-    except (ValueError, TypeError, KeyError, StopIteration, OSError):
-        return {"error": "Unable to read crop information."}
+        for provider in crop_providers:
+            result = provider.lookup(name)
+            if result is not None:
+                return result
+    except CropUnavailable as exc:
+        return {"error": str(exc)}
+    return {"error": f"Crop '{name}' not found in local database or on Wikipedia."}
 
 
 @mcp.tool()

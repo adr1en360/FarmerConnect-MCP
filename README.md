@@ -46,7 +46,9 @@ VS Code workspace file .vscode/mcp.json
 
 - calculate_agro_metric handles area, density, yield and conversions from kg to pounds or metres to feet.
 - get_crop_info reads maize, cassava, yams, sorghum and millet locally.
-  Other crop names go to Wikipedia. The location argument does not tailor local records.
+  For other names only the trimmed crop title goes to Wikipedia. The location stays local.
+  Submit one title per call. Blank names, multiple titles, disambiguation pages and
+  unusable summaries return an error. Wikipedia supplies general reference material.
 - get_weather_now and get_weather_forecast send coordinates to Open-Meteo.
   Forecasts accept 1 through 16 days.
 - forward_geocode uses Open-Meteo for towns without a key. With a key both geocoders use LocationIQ. Reverse lookup requires a key.
