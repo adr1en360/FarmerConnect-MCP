@@ -57,6 +57,8 @@ class Contract(unittest.IsolatedAsyncioTestCase):
                 if op == "plant_density":
                     self.assertEqual(result["unit"], "plants per hectare")
             place = dict(display_name="Ikorodu", lat="6.6", lon="3.5")
+            get.return_value.json.return_value = [dict(place, lon=False)]
+            self.assertIn("error", await call("forward_geocode", place_name="Ikorodu"))
             get.return_value.json.return_value = [place]
             self.assertEqual((await call("forward_geocode", place_name="Ikorodu"))["lng"], 3.5)
             coords = dict(lat=6.6, lng=3.5)

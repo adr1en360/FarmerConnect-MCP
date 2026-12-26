@@ -16,6 +16,12 @@ async def run_example():
         if not {"get_crop_info", "calculate_agro_metric"} <= tools or "watering_advice" not in prompts:
             raise RuntimeError("Required MCP capabilities are missing")
 
+        invalid_place = await client.call_tool(
+            "forward_geocode", {"place_name": "Ikorodu", "country_code": "NGA"}
+        )
+        if invalid_place.isError or "error" not in invalid_place.structuredContent["result"]:
+            raise RuntimeError("Expected a structured error for an invalid country filter")
+
         forecast = await client.call_tool(
             "get_weather_forecast", {"lat": 6.6, "lng": 3.5, "days": 17}
         )
