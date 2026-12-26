@@ -1,5 +1,7 @@
 """Run a real, offline MCP client against the installed command."""
 import asyncio
+import tempfile
+from pathlib import Path
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
@@ -10,6 +12,8 @@ async def run_example():
     async with stdio_client(server) as streams, ClientSession(*streams) as client:
         await client.initialize()
         tools = {tool.name for tool in (await client.list_tools()).tools}
+        if "register_farm" in tools:
+            raise RuntimeError("Persistence enabled without opt-in")
         prompts = {prompt.name for prompt in (await client.list_prompts()).prompts}
         resources = (await client.list_resources()).resources
         print(f"Discovered {len(tools)} tools, {len(prompts)} prompts and {len(resources)} resources")
@@ -59,5 +63,36 @@ async def run_example():
         print("Instructions for the host, not a live forecast:", instructions)
 
 
+async def profile_example():
+    with tempfile.TemporaryDirectory() as tmp:
+        profile = {"name": "Synthetic A", "crop": "maize", "area_ha": 1.5}
+        for phase, folder in enumerate(("a", "a", "b")):
+            directory = Path(tmp).resolve() / folder
+            server = StdioServerParameters(command="farmerconnect-mcp", args=["--farm-dir", str(directory)])
+            async with stdio_client(server) as streams, ClientSession(*streams) as client:
+                await client.initialize()
+
+                async def call(tool, **args):
+                    reply = await client.call_tool(tool, args)
+                    if reply.isError:
+                        raise RuntimeError(f"{tool} failed")
+                    return reply.structuredContent["result"]
+
+                if phase == 0:
+                    bad = await call("register_farm", **dict(profile, area_ha=-1))
+                    if "error" not in bad:
+                        raise RuntimeError("Negative area accepted")
+                    farm_id = (await call("register_farm", **profile))["farm_id"]
+                listed = (await call("list_farms"))["farms"]
+                saved = await call("get_farm_profile", farm_id=farm_id)
+                if phase == 2:
+                    if listed or "error" not in saved:
+                        raise RuntimeError("Farm leaked across directories")
+                elif saved != dict(profile, farm_id=farm_id) or listed != [dict(name=profile["name"], farm_id=farm_id)]:
+                    raise RuntimeError("Profile changed or missing")
+        print("Farm restart and directory isolation passed")
+
+
 if __name__ == "__main__":
     asyncio.run(run_example())
+    asyncio.run(profile_example())

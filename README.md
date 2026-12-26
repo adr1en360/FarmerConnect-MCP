@@ -119,3 +119,25 @@ Use separate server processes for different users.
 The checkout's Python functions remain synchronous for ordinary scripts.
 Inside an async application, use an MCP client or run the synchronous
 entry point with asyncio.to_thread.
+
+## Optional local farm profiles
+
+Start a dedicated stdio process for one trusted user. With an activated
+environment on Windows, run
+
+```powershell
+farmerconnect-mcp --farm-dir "$env:LOCALAPPDATA\FarmerConnect"
+```
+
+On Linux or macOS use `farmerconnect-mcp --farm-dir "$HOME/.farmerconnect"`.
+For a checkout append the same arguments to `python main.py`. Provide a
+dedicated absolute directory under an existing private parent. Avoid symlinks,
+shared folders and source control. Omit the flag for the original stateless server.
+
+1. Call `register_farm` with `{"name":"Example","crop":"maize","area_ha":1.5}`.
+   Save the returned farm_id. Duplicate names ignore case and cannot overwrite records.
+2. Call `list_farms` to recover names and IDs.
+3. Pass the ID to `get_farm_profile` after restarting with the same directory.
+
+Only the local database stores these profiles on the server. Tool responses go to
+your MCP client, which may share them with a model. See [Security](SECURITY.md).
