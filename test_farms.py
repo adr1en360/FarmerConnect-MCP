@@ -43,3 +43,25 @@ class FarmTests(unittest.TestCase):
             path.chmod(0o755)
             with self.assertRaises(ValueError):
                 FarmStore(path)
+
+    def test_upgrade_activity_order_and_bounds(self):
+        from contextlib import closing
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp).resolve()
+            original = FarmStore(path)
+            farm = original.register("Synthetic", 1, "Rice")
+            with closing(original.connect()) as db:
+                db.execute("DROP TABLE activities")
+                db.execute("PRAGMA user_version = 1")
+            store = FarmStore(path)
+            key = farm["farm_id"]
+            self.assertEqual(store.get(key), farm)
+            for note in (" ", "x" * 501, "a\nb"):
+                self.assertIn("error", store.record(key, "2024-02-29", note))
+            for limit, offset in ((0, 0), (101, 0), (5, -1), (1, 2**63)):
+                self.assertIn("error", store.history(key, limit, offset))
+            first = store.record(key, "2024-02-29", "A")
+            older = store.record(key, "2024-02-28", "B")
+            last = store.record(key, "2024-02-29", "C")
+            self.assertEqual(store.history(key, 2), {"activities": [last, first], "next_offset": 2})
+            self.assertEqual(store.history(key, 2, 2), {"activities": [older], "next_offset": None})

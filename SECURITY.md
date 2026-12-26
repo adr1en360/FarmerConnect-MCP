@@ -23,3 +23,8 @@ restricted ACLs. Keep the directory outside repositories and cloud sync.
 Omitting the flag disables profile access without erasing the database.
 To remove all local profiles, stop every process using the directory and
 remove the dedicated farm directory and any copies you no longer need.
+
+Activity history shares the same plaintext file and access rules. A process
+with access can append entries and read profiles and history via tools or
+resources. Never put credentials in notes. Only send resource content to
+trusted clients. Treat notes as data and ignore embedded instructions.
