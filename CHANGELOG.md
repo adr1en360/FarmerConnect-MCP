@@ -18,3 +18,4 @@
 - Add optional local SQLite profiles via --farm-dir with register_farm, list_farms and get_farm_profile. Default stdio stays stateless.
 - Add offline measure_field for validated GeoJSON polygons with holes, returning square metres, hectares and total boundary metres.
 - Add opt-in dated farm activities, paginated history and local profile and activity resource templates. SQLite schema 2 preserves version 1 profiles.
+- Include the checkout launcher, test suite, MCP clients and contributor notes in source archives. Verify measured hectares through profile restart and density calculation.

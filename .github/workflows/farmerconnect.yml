@@ -14,10 +14,21 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - run: python -m pip install .
-      - run: python -m unittest discover -v
+      - run: python -m pip install build
+      - name: Build wheel from source distribution
+        run: |
+          python -m build
+          python -m pip install dist/*.whl
+          mkdir "$RUNNER_TEMP/source"
+          tar -xzf dist/*.tar.gz -C "$RUNNER_TEMP/source" --strip-components=1
+          for file in main.py usage_example.py live_check.py test_*.py; do
+            cmp "$file" "$RUNNER_TEMP/source/$file"
+          done
+      - name: Run offline suite from extracted source
+        working-directory: ${{ runner.temp }}/source
+        run: python -m unittest discover -v
       - run: python -m pip install ruff
       - run: ruff check farmerconnect_mcp main.py test_*.py live_check.py usage_example.py
       - name: Check installed package outside checkout
         working-directory: ${{ runner.temp }}
-        run: python -I "$GITHUB_WORKSPACE/usage_example.py"
+        run: python -I "$RUNNER_TEMP/source/usage_example.py"
