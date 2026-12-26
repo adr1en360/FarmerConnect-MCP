@@ -15,3 +15,4 @@
 - Validate geocoding responses before returning candidates. Boolean coordinates and blank address labels now produce errors.
 - Separate bundled crop lookup and Wikipedia validation. Reject ambiguous titles, blank extracts and invalid article links.
 - Use asynchronous provider requests with a 10-second deadline, one bounded retry and a 60-second in-memory cache for validated current weather.
+- Add optional local SQLite profiles via --farm-dir with register_farm, list_farms and get_farm_profile. Default stdio stays stateless.

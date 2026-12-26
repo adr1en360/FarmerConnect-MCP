@@ -520,7 +520,23 @@ def watering_advice(crop_name: str, place_name: str) -> str:
     )
 
 
-def start():
+def start(argv=None):
+    import argparse
+
+    parser = argparse.ArgumentParser(description="FarmerConnect local stdio server")
+    parser.add_argument("--farm-dir", type=Path, help="Private absolute directory for local profiles")
+    args = parser.parse_args(argv)
+    if args.farm_dir is not None:
+        import sqlite3
+        if __package__:
+            from . import farms
+        else:
+            import farms
+        try:
+            store = farms.FarmStore(args.farm_dir)
+        except (OSError, ValueError, RuntimeError, sqlite3.Error):
+            parser.error("Use a private absolute farm directory with a compatible database.")
+        farms.install(mcp, store)
     mcp.run(transport="stdio")
 
 
