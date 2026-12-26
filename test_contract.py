@@ -1,6 +1,6 @@
 """Exercise the public MCP interface with deterministic provider fixtures."""
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from mcp.shared.memory import create_connected_server_and_client_session
 
@@ -26,7 +26,7 @@ class Contract(unittest.IsolatedAsyncioTestCase):
             self.assertIn("current.precipitation", rendered["get_weather"])
 
     @patch.object(main, "LOCATIONIQ_API_KEY", "fixture")
-    @patch("httpx.get")
+    @patch("farmerconnect_mcp.transport.get", return_value=MagicMock())
     async def test_tools(self, get):
         async with create_connected_server_and_client_session(main.mcp) as client:
             seen = set()
@@ -89,7 +89,7 @@ class Contract(unittest.IsolatedAsyncioTestCase):
             self.assertIn("error", main.convert_time(value, "America/New_York", "UTC"))
 
     @patch.object(main, "LOCATIONIQ_API_KEY", None)
-    @patch("httpx.get")
+    @patch("farmerconnect_mcp.transport.get", return_value=MagicMock())
     def test_town_lookup(self, get):
         town = dict(name="Ikorodu", latitude=6.6, longitude=3.5, country="Nigeria")
         get.return_value.json.return_value = {"results": [town]}

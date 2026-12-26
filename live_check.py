@@ -31,6 +31,10 @@ async def run(installed=False):
              and bool(r["summary"]) and r["url"].startswith("https://en.wikipedia.org/wiki/")),
         ]:
             reply = await client.call_tool(name, args)
+            if name == "get_weather_now" and not reply.isError:
+                repeated = await client.call_tool(name, args)
+                if repeated.isError or repeated.structuredContent != reply.structuredContent:
+                    failed.append("current weather repeat")
             try:
                 ok = not reply.isError and check(reply.structuredContent["result"])
             except (KeyError, TypeError):
