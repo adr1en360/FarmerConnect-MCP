@@ -27,7 +27,8 @@ async def run(installed=False):
             ("get_weather_forecast", dict(**coords, days=3), lambda r: len(r["daily"]["time"]) == len(r["daily"]["precipitation_sum"]) == 3
              and r["daily_units"]["precipitation_sum"] == "mm"
              and all(mm >= 0 for mm in r["daily"]["precipitation_sum"])),
-            ("get_crop_info", dict(crop_name="Rice", location="Nigeria"), lambda r: bool(r["summary"])),
+            ("get_crop_info", dict(crop_name="Rice", location="Nigeria"), lambda r: r["source"] == "Wikipedia" and r["crop_name"] == "Rice"
+             and bool(r["summary"]) and r["url"].startswith("https://en.wikipedia.org/wiki/")),
         ]:
             reply = await client.call_tool(name, args)
             try:

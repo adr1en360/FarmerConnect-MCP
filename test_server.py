@@ -30,7 +30,7 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("planting", result.structuredContent["result"])
 
     @patch.object(main, "LOCATIONIQ_API_KEY", "test-secret")
-    @patch("farmerconnect_mcp.server.httpx.get", side_effect=httpx.ReadTimeout("key=test-secret"))
+    @patch("httpx.get", side_effect=httpx.ReadTimeout("key=test-secret"))
     def test_geocoder_timeout(self, get):
         for result in (main.forward_geocode("Lagos"), main.reverse_geocode(6, 3)):
             self.assertIn("error", result)
@@ -38,7 +38,7 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(get.call_args.kwargs["timeout"], 10)
 
     @patch.object(main, "LOCATIONIQ_API_KEY", None)
-    @patch("farmerconnect_mcp.server.httpx.get")
+    @patch("httpx.get")
     def test_local_errors(self, get):
         self.assertIn("error", main.reverse_geocode(6, 3))
         for days in (0, 17):
@@ -127,3 +127,39 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(get.call_args.kwargs["params"]["countrycodes"], "ng")
         self.assertEqual(result, dict(place_name="Test", source="LocationIQ",
                                       lat=0, lng=0, formatted_address="Test"))
+
+    @patch("httpx.get")
+    def test_local_crop_privacy(self, get):
+        import json
+        from farmerconnect_mcp.crops import CropUnavailable, LocalCrops
+
+        for name in (" ", "Rice|Wheat", "Rice\x1fWheat"):
+            self.assertIn("error", main.get_crop_info(name, "private"))
+        for name, record in json.loads(main.CROP_DB.read_text(encoding="utf-8")).items():
+            self.assertEqual(main.get_crop_info(name.upper(), "private"), record)
+        with tempfile.TemporaryDirectory() as cwd:
+            path = Path(cwd) / "bad.json"
+            path.write_text('{"rice": {}}')
+            with self.assertRaises(CropUnavailable):
+                LocalCrops(path).lookup("rice")
+        get.assert_not_called()
+
+    @patch("httpx.get")
+    def test_wikipedia_contract(self, get):
+        url = "https://en.wikipedia.org/wiki/Rice"
+        page = dict(title="Rice", extract="A cereal.", fullurl=url)
+        for pages in (
+            {}, {"-1": {"missing": ""}}, {"1": page, "2": page},
+            {"1": dict(page, extract=" ")}, {"1": dict(page, fullurl="https://example.org/")},
+            {"1": dict(page, pageprops={"disambiguation": ""})},
+        ):
+            with self.subTest(pages=pages):
+                get.return_value.json.return_value = {"query": {"pages": pages}}
+                self.assertIn("error", main.get_crop_info("Rice", "private"))
+        get.return_value.json.return_value = {"query": {"pages": {"1": page}}}
+        self.assertEqual(main.get_crop_info(" Rice ", "private"), {
+            "source": "Wikipedia", "crop_name": "Rice", "summary": "A cereal.", "url": url,
+        })
+        self.assertNotIn("private", str(get.call_args_list))
+        get.side_effect = httpx.ReadTimeout("internal detail")
+        self.assertNotIn("internal detail", main.get_crop_info("Rice", "private")["error"])
