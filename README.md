@@ -45,6 +45,7 @@ VS Code workspace file .vscode/mcp.json
 ## Tools and data boundaries
 
 - calculate_agro_metric handles area, density, yield and conversions from kg to pounds or metres to feet.
+- measure_field estimates area and total boundary length from a GeoJSON Polygon offline.
 - get_crop_info reads maize, cassava, yams, sorghum and millet locally.
   For other names only the trimmed crop title goes to Wikipedia. The location stays local.
   Submit one title per call. Blank names, multiple titles, disambiguation pages and
@@ -141,3 +142,26 @@ shared folders and source control. Omit the flag for the original stateless serv
 
 Only the local database stores these profiles on the server. Tool responses go to
 your MCP client, which may share them with a model. See [Security](SECURITY.md).
+
+## Measure a field offline
+
+Call `measure_field` with these synthetic arguments.
+
+```json
+{"geometry":{"type":"Polygon","coordinates":[[[0,0],[0.001,0],[0.001,0.001],[0,0.001],[0,0]]]}}
+```
+
+Expect about 12,309.07 m² (`area_m2`), 1.23091 ha (`area_ha`) and 443.79 m
+(`perimeter_m`). Each additional ring removes area and adds its boundary to
+the perimeter. Either winding works. The tool neither stores nor transmits
+coordinates to providers. Use a trusted local client for private locations.
+
+Use a [GeoJSON](https://www.rfc-editor.org/rfc/rfc7946#section-3.1.6) Polygon
+geometry with closed WGS84 [longitude, latitude] rings. Only the closing
+position may repeat within a ring. Limit input to 2,000 positions including
+closures and one degree per axis. Poles, antimeridian crossings, custom CRS,
+altitude, Features and MultiPolygons are unsupported. Invalid polygons return
+an error. [Shapely](https://pypi.org/project/shapely/) (BSD-3-Clause, GEOS
+LGPL-2.1) checks topology in coordinate space. [GeographicLib](https://geographiclib.sourceforge.io/html/python/code.html)
+(MIT/X11) measures geodesic segments on WGS84. These are planning estimates.
+Use surveyed boundaries for legal purposes.
