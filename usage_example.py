@@ -17,7 +17,7 @@ async def run_example():
         prompts = {prompt.name for prompt in (await client.list_prompts()).prompts}
         resources = (await client.list_resources()).resources
         print(f"Discovered {len(tools)} tools, {len(prompts)} prompts and {len(resources)} resources")
-        if not {"get_crop_info", "calculate_agro_metric"} <= tools or "watering_advice" not in prompts:
+        if not {"get_crop_info", "calculate_agro_metric", "measure_field"} <= tools or "watering_advice" not in prompts:
             raise RuntimeError("Required MCP capabilities are missing")
 
         invalid_place = await client.call_tool(
@@ -55,6 +55,29 @@ async def run_example():
         if area.isError or area.structuredContent["result"] != {"area": 600, "unit": "square meters"}:
             raise RuntimeError("Land area contract changed")
         print("Plot area:", area.structuredContent["result"])
+        async def measure(*rings):
+            reply = await client.call_tool("measure_field", {
+                "geometry": {"type": "Polygon", "coordinates": list(rings)}
+            })
+            if reply.isError:
+                raise RuntimeError("Field measurement protocol error")
+            return reply.structuredContent["result"]
+
+        a, b, c, d = [0, 0], [0.001, 0], [0.001, 0.001], [0, 0.001]
+        if "error" not in await measure([a, c, b, d, a]) or "error" not in await measure([a, b, c, d]):
+            raise RuntimeError("Accepted crossing or unclosed field")
+        outer = [a, b, c, d, a]
+        hole = [[0.00025, 0.00025], [0.00075, 0.00025], [0.00075, 0.00075],
+                [0.00025, 0.00075], [0.00025, 0.00025]]
+        for rings, metres, boundary in [([outer], 12309.07, 443.79),
+                                        ([outer, hole], 9231.80, 665.68),
+                                        ([outer[::-1], hole], 9231.80, 665.68)]:
+            field = await measure(*rings)
+            if not (abs(field["area_m2"] - metres) < 0.02
+                    and abs(field["perimeter_m"] - boundary) < 0.02
+                    and field["area_ha"] == field["area_m2"] / 10000):
+                raise RuntimeError("Unexpected field area or boundary length")
+        print("Field with exclusion:", field)
         prompt = await client.get_prompt("watering_advice", {"crop_name": "maize", "place_name": "Ikorodu"})
         instructions = prompt.messages[0].content.text
         for term in ("maize", "Ikorodu", "get_weather_forecast"):

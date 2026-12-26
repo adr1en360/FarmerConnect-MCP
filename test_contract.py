@@ -37,6 +37,11 @@ class Contract(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(reply.isError, reply.content)
                 return reply.structuredContent["result"]
 
+            triangle = [[0, 0], [0.001, 0], [0, 0.001], [0, 0]]
+            field = await call("measure_field", geometry={"type": "Polygon", "coordinates": [triangle]})
+            self.assertAlmostEqual(field["area_m2"], 6154.54, delta=0.01)
+            get.assert_not_called()
+
             for crop in ("maize", "cassava", "sorghum", "yams", "millet"):
                 self.assertIn("planting", await call("get_crop_info", crop_name=crop, location="NG"))
             self.assertEqual((await call("get_current_datetime"))["timezone"], "UTC")
