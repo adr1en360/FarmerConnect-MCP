@@ -1,0 +1,82 @@
+name: Verify and release v0.3.0
+on:
+  push:
+    branches: [main, release/v0.3.0]
+    paths: [pyproject.toml]
+permissions:
+  contents: read
+jobs:
+  package:
+    if: github.ref == 'refs/heads/release/v0.3.0' || startsWith(github.event.head_commit.message, 'Prepare FarmerConnect MCP v0.3.0 (#')
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test the exact archives for download
+        run: |
+          set -euo pipefail
+          python -m pip install build
+          python -m build
+          python -m venv "$RUNNER_TEMP/env"
+          source "$RUNNER_TEMP/env/bin/activate"
+          python -m pip install dist/farmerconnect_mcp-0.3.0-py3-none-any.whl
+          cd "$RUNNER_TEMP"
+          tar xzf "$GITHUB_WORKSPACE/dist/farmerconnect_mcp-0.3.0.tar.gz"
+          cd farmerconnect_mcp-0.3.0
+          python -m unittest discover -v
+          cd ..
+          python -I -c "from importlib.metadata import version; assert version('farmerconnect-mcp') == '0.3.0'"
+          python -I farmerconnect_mcp-0.3.0/usage_example.py
+          python -I farmerconnect_mcp-0.3.0/live_check.py --installed
+          cd "$GITHUB_WORKSPACE/dist"
+          sha256sum *.whl *.tar.gz > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-distributions
+          path: dist/
+          if-no-files-found: error
+  publish:
+    if: github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Prepare FarmerConnect MCP v0.3.0 (#')
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-distributions
+      - name: Require successful main checks and an unused tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS
+          repo="repos/$GH_REPO"
+          for workflow in farmerconnect.yml providers.yml; do
+            for attempt in {1..36}; do
+              state=$(gh api "$repo/actions/workflows/$workflow/runs?branch=main&event=push&head_sha=$GITHUB_SHA" --jq '.workflow_runs[0] | .conclusion // .status // "waiting"')
+              echo "$workflow $state"
+              case "$state" in
+                success) break ;;
+                waiting|queued|in_progress|pending|requested) sleep 10 ;;
+                *) exit 1 ;;
+              esac
+            done
+            test "$state" = success
+          done
+          test "$(gh api "$repo/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          test "$(gh api "$repo/git/matching-refs/tags/v0.3.0" --jq 'length')" = 0
+          gh release create v0.3.0 --target "$GITHUB_SHA" --title "FarmerConnect MCP v0.3.0" \
+            --notes "Local stdio release with validated providers, GeoJSON field measurement and optional private SQLite profiles, activities and resources. Back up existing farm databases before upgrading. See [installation and limitations](https://github.com/$GH_REPO/blob/v0.3.0/README.md#version-030) and [changes](https://github.com/$GH_REPO/blob/v0.3.0/CHANGELOG.md). Verify the two Python distributions against SHA256SUMS." \
+            farmerconnect_mcp-0.3.0-py3-none-any.whl farmerconnect_mcp-0.3.0.tar.gz SHA256SUMS
+          gh release view v0.3.0 --json isDraft,targetCommitish,assets,url > release.json
+          jq -e --arg sha "$GITHUB_SHA" '(.isDraft == false) and (.targetCommitish == $sha) and (.assets | length == 3)' release.json
+          jq -r .url release.json

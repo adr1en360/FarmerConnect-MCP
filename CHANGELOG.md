@@ -1,4 +1,4 @@
-# 0.2.0 (unreleased)
+# 0.3.0 (2026-12-26)
 
 - Load local crop records from the server directory regardless of client working directory.
 - Use HTTPX with explicit timeouts and remove the global SQLite request cache.
@@ -9,7 +9,7 @@
 - Use keyless town search when LocationIQ is unconfigured. Multiple matches require confirmation.
 - Include precipitation and its interval in current conditions. Retain legacy weather keys.
 - Supply complete area units for density. Invalid dimensions, fractional counts and ambiguous local times now return errors.
-- Verify all ten tools and eight prompts, with independent live provider probes.
+- Verify eleven default tools, eight prompts and five opt-in farm tools, with independent live provider probes.
 - Validate Open-Meteo rainfall and consecutive forecast dates in a separate weather provider.
   Incomplete or invalid rainfall series now return a tool error. Valid zeroes and legacy keys are preserved.
 - Validate geocoding responses before returning candidates. Boolean coordinates and blank address labels now produce errors.
