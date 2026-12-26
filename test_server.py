@@ -2,7 +2,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import httpx
 from mcp import ClientSession, StdioServerParameters
@@ -30,7 +30,7 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("planting", result.structuredContent["result"])
 
     @patch.object(main, "LOCATIONIQ_API_KEY", "test-secret")
-    @patch("httpx.get", side_effect=httpx.ReadTimeout("key=test-secret"))
+    @patch("farmerconnect_mcp.transport.get", return_value=MagicMock(), side_effect=httpx.ReadTimeout("key=test-secret"))
     def test_geocoder_timeout(self, get):
         for result in (main.forward_geocode("Lagos"), main.reverse_geocode(6, 3)):
             self.assertIn("error", result)
@@ -38,7 +38,7 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(get.call_args.kwargs["timeout"], 10)
 
     @patch.object(main, "LOCATIONIQ_API_KEY", None)
-    @patch("httpx.get")
+    @patch("farmerconnect_mcp.transport.get", return_value=MagicMock())
     def test_local_errors(self, get):
         self.assertIn("error", main.reverse_geocode(6, 3))
         for days in (0, 17):
@@ -51,7 +51,7 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(result, {"area": 600, "unit": "square meters"})
 
-    @patch("farmerconnect_mcp.weather.httpx.get")
+    @patch("farmerconnect_mcp.transport.get", return_value=MagicMock())
     def test_forecast_contract(self, get):
         dates = ["2026-12-31", "2027-01-01"]
         payload = {
@@ -72,7 +72,7 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
                 payload["daily"] = {"time": times, "precipitation_sum": rain}
                 self.assertIn("error", main.get_weather_forecast(6, 3, 2))
 
-    @patch("farmerconnect_mcp.weather.httpx.get")
+    @patch("farmerconnect_mcp.transport.get", return_value=MagicMock())
     def test_precipitation_validation(self, get):
         for value in (None, True, "0", -1, float("nan"), float("inf")):
             with self.subTest(value=value):
@@ -85,7 +85,7 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("error", main.get_weather_forecast(6, 3, 1))
                 self.assertIn("error", main.get_weather_now(6, 3))
 
-    @patch("farmerconnect_mcp.weather.httpx.get")
+    @patch("farmerconnect_mcp.transport.get", return_value=MagicMock())
     def test_current_compatibility(self, get):
         get.return_value.json.return_value = {
             "current": {"temperature_2m": 27, "precipitation": 0, "interval": 900, "wind_speed_10m": 4},
@@ -98,14 +98,14 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
         get.return_value.json.return_value["current_units"]["precipitation"] = "inch"
         self.assertIn("error", main.get_weather_now(6, 3))
 
-    @patch("farmerconnect_mcp.weather.httpx.get", side_effect=httpx.ReadTimeout("private"))
+    @patch("farmerconnect_mcp.transport.get", return_value=MagicMock(), side_effect=httpx.ReadTimeout("private"))
     def test_weather_timeout(self, get):
         for result in (main.get_weather_now(6, 3), main.get_weather_forecast(6, 3)):
             self.assertIn("error", result)
             self.assertNotIn("private", str(result))
         self.assertEqual(get.call_args.kwargs["params"]["forecast_days"], 7)
 
-    @patch("farmerconnect_mcp.geocoding.httpx.get")
+    @patch("farmerconnect_mcp.transport.get", return_value=MagicMock())
     def test_invalid_geocoding_coordinates(self, get):
         for value in (True, False, float("nan"), float("inf"), 91, -91):
             for key in (None, "fixture"):
@@ -117,7 +117,7 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
                     self.assertIn("error", main.forward_geocode("Test"))
 
     @patch.object(main, "LOCATIONIQ_API_KEY", "fixture")
-    @patch("farmerconnect_mcp.geocoding.httpx.get")
+    @patch("farmerconnect_mcp.transport.get", return_value=MagicMock())
     def test_locationiq_labels_and_filter(self, get):
         for label in ("  ", True, ["Test"]):
             get.return_value.json.return_value = {"display_name": label}
@@ -128,7 +128,7 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result, dict(place_name="Test", source="LocationIQ",
                                       lat=0, lng=0, formatted_address="Test"))
 
-    @patch("httpx.get")
+    @patch("farmerconnect_mcp.transport.get", return_value=MagicMock())
     def test_local_crop_privacy(self, get):
         import json
         from farmerconnect_mcp.crops import CropUnavailable, LocalCrops
@@ -141,10 +141,11 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
             path = Path(cwd) / "bad.json"
             path.write_text('{"rice": {}}')
             with self.assertRaises(CropUnavailable):
-                LocalCrops(path).lookup("rice")
+                import asyncio
+                asyncio.run(LocalCrops(path).lookup("rice"))
         get.assert_not_called()
 
-    @patch("httpx.get")
+    @patch("farmerconnect_mcp.transport.get", return_value=MagicMock())
     def test_wikipedia_contract(self, get):
         url = "https://en.wikipedia.org/wiki/Rice"
         page = dict(title="Rice", extract="A cereal.", fullurl=url)

@@ -1,3 +1,5 @@
+import asyncio
+from functools import wraps
 import datetime
 import logging
 import os
@@ -10,15 +12,28 @@ from dotenv import load_dotenv
 from mcp.server.fastmcp import FastMCP
 
 if __package__:
+    from . import transport
     from .geocoding import Geocoder, GeocodingUnavailable, LocationIQ, OpenMeteoGeocoder
     from .crops import CropProvider, CropUnavailable, LocalCrops, Wikipedia
     from .weather import OpenMeteo, WeatherProvider, WeatherUnavailable
 else:  # Direct execution of server.py from a checkout
+    import transport
     from geocoding import Geocoder, GeocodingUnavailable, LocationIQ, OpenMeteoGeocoder
     from crops import CropProvider, CropUnavailable, LocalCrops, Wikipedia
     from weather import OpenMeteo, WeatherProvider, WeatherUnavailable
 
-mcp = FastMCP("farmerconnect-mcp")
+mcp = FastMCP("farmerconnect-mcp", lifespan=transport.lifespan)
+
+
+def network_tool(fn):
+    """Register a coroutine with MCP and retain the synchronous Python entry point."""
+    mcp.tool()(fn)
+
+    @wraps(fn)
+    def call(*args, **kwargs):
+        return asyncio.run(fn(*args, **kwargs))
+
+    return call
 
 logging.basicConfig(level=logging.INFO)
 
@@ -34,8 +49,8 @@ crop_providers: tuple[CropProvider, ...] = (LocalCrops(CROP_DB), Wikipedia(TIMEO
 
 # --- AGRICULTURAL TOOLS ---
 
-@mcp.tool()
-def get_crop_info(crop_name: str, location: str) -> Dict[str, Any]:
+@network_tool
+async def get_crop_info(crop_name: str, location: str) -> Dict[str, Any]:
     """
     Provides encyclopedic information about a specific crop in a given location.
 
@@ -55,7 +70,7 @@ def get_crop_info(crop_name: str, location: str) -> Dict[str, Any]:
         return {"error": "Supply one non-empty crop name."}
     try:
         for provider in crop_providers:
-            result = provider.lookup(name)
+            result = await provider.lookup(name)
             if result is not None:
                 return result
     except CropUnavailable as exc:
@@ -133,32 +148,35 @@ weather_provider: WeatherProvider = OpenMeteo(timeout=TIMEOUT)
 _WEATHER_ERROR = "Weather service unavailable or invalid response."
 
 
-@mcp.tool()
-def get_weather_now(lat: float, lng: float) -> Dict[str, Any]:
+@network_tool
+async def get_weather_now(lat: float, lng: float) -> Dict[str, Any]:
     """Get modelled current conditions. Read current_units and current.interval (seconds)."""
     if not valid_coordinates(lat, lng):
         return {"error": "Coordinates out of range."}
     try:
-        return weather_provider.current(lat, lng)
+        active = transport.session.get()
+        if active is not None:
+            return await active.current(lat, lng, weather_provider.current)
+        return await weather_provider.current(lat, lng)
     except WeatherUnavailable:
         return {"error": _WEATHER_ERROR}
 
 
-@mcp.tool()
-def get_weather_forecast(lat: float, lng: float, days: int = 7) -> Dict[str, Any]:
+@network_tool
+async def get_weather_forecast(lat: float, lng: float, days: int = 7) -> Dict[str, Any]:
     """Get 1–16 days of Open-Meteo forecasts by local date, starting today."""
     if not 1 <= days <= 16:
         return {"error": "Forecast days must be between 1 and 16."}
     if not valid_coordinates(lat, lng):
         return {"error": "Coordinates out of range."}
     try:
-        return weather_provider.forecast(lat, lng, days)
+        return await weather_provider.forecast(lat, lng, days)
     except WeatherUnavailable:
         return {"error": _WEATHER_ERROR}
 
 
-@mcp.tool()
-def forward_geocode(place_name: str, country_code: str = "") -> Dict[str, Any]:
+@network_tool
+async def forward_geocode(place_name: str, country_code: str = "") -> Dict[str, Any]:
     """Find a town by name and optional ISO country code (NG for Nigeria).
     Uses Open-Meteo without a key, LocationIQ when configured. Confirm ambiguous results.
     """
@@ -170,7 +188,7 @@ def forward_geocode(place_name: str, country_code: str = "") -> Dict[str, Any]:
         LocationIQ(LOCATIONIQ_API_KEY, TIMEOUT) if LOCATIONIQ_API_KEY else OpenMeteoGeocoder(TIMEOUT)
     )
     try:
-        matches = [match.model_dump() for match in provider.search(query, code)]
+        matches = [match.model_dump() for match in await provider.search(query, code)]
     except GeocodingUnavailable:
         return {"error": "Geocoding service unavailable or invalid response."}
     if not matches:
@@ -180,8 +198,8 @@ def forward_geocode(place_name: str, country_code: str = "") -> Dict[str, Any]:
     return dict(place_name=query, source=provider.source, **matches[0])
 
 
-@mcp.tool()
-def reverse_geocode(lat: float, lng: float) -> Dict[str, Any]:
+@network_tool
+async def reverse_geocode(lat: float, lng: float) -> Dict[str, Any]:
     """
     Converts geographic coordinates into a place name.
 
@@ -198,7 +216,7 @@ def reverse_geocode(lat: float, lng: float) -> Dict[str, Any]:
         return {"error": "Geocoding API key not configured on server."}
 
     try:
-        address = LocationIQ(LOCATIONIQ_API_KEY, TIMEOUT).reverse(lat, lng)
+        address = await LocationIQ(LOCATIONIQ_API_KEY, TIMEOUT).reverse(lat, lng)
     except GeocodingUnavailable:
         return {"error": "Geocoding service unavailable or invalid response."}
     if address is None:

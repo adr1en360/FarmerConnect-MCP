@@ -14,3 +14,4 @@
   Incomplete or invalid rainfall series now return a tool error. Valid zeroes and legacy keys are preserved.
 - Validate geocoding responses before returning candidates. Boolean coordinates and blank address labels now produce errors.
 - Separate bundled crop lookup and Wikipedia validation. Reject ambiguous titles, blank extracts and invalid article links.
+- Use asynchronous provider requests with a 10-second deadline, one bounded retry and a 60-second in-memory cache for validated current weather.

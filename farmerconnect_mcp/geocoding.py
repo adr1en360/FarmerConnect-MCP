@@ -2,6 +2,11 @@
 from typing import Annotated, Protocol
 
 import httpx
+
+if __package__:
+    from . import transport
+else:
+    import transport
 from pydantic import BaseModel, Field, StringConstraints, TypeAdapter, field_validator
 
 
@@ -29,12 +34,12 @@ class Match(BaseModel):
 class Geocoder(Protocol):
     source: str
 
-    def search(self, query: str, code: str) -> list[Match]: ...
+    async def search(self, query: str, code: str) -> list[Match]: ...
 
 
-def _get(url, params, timeout):
+async def _get(url, params, timeout):
     try:
-        response = httpx.get(url, params=params, timeout=timeout)
+        response = await transport.get(url, params=params, timeout=timeout)
         response.raise_for_status()
         return response.json()
     except (httpx.HTTPError, ValueError) as exc:
@@ -59,11 +64,11 @@ class OpenMeteoGeocoder:
     def __init__(self, timeout: float):
         self.timeout = timeout
 
-    def search(self, query: str, code: str) -> list[Match]:
+    async def search(self, query: str, code: str) -> list[Match]:
         params = dict(name=query, count=3, language="en")
         if code:
             params["countryCode"] = code
-        data = _get("https://geocoding-api.open-meteo.com/v1/search", params, self.timeout)
+        data = await _get("https://geocoding-api.open-meteo.com/v1/search", params, self.timeout)
         try:
             if isinstance(data, dict) and data.get("error"):
                 raise GeocodingUnavailable
@@ -95,19 +100,19 @@ class LocationIQ:
         self._key = key
         self.timeout = timeout
 
-    def search(self, query: str, code: str) -> list[Match]:
+    async def search(self, query: str, code: str) -> list[Match]:
         params = dict(key=self._key, q=query, format="json", limit=3)
         if code:
             params["countrycodes"] = code.lower()
-        data = _get("https://us1.locationiq.com/v1/search", params, self.timeout)
+        data = await _get("https://us1.locationiq.com/v1/search", params, self.timeout)
         try:
             return list(_locations.validate_python(data))
         except ValueError as exc:
             raise GeocodingUnavailable from exc
 
-    def reverse(self, lat: float, lng: float) -> str | None:
+    async def reverse(self, lat: float, lng: float) -> str | None:
         params = dict(key=self._key, lat=lat, lon=lng, format="json")
-        data = _get("https://us1.locationiq.com/v1/reverse", params, self.timeout)
+        data = await _get("https://us1.locationiq.com/v1/reverse", params, self.timeout)
         if isinstance(data, dict) and not data.get("display_name"):
             return None
         try:

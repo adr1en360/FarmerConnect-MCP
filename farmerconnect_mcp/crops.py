@@ -3,6 +3,11 @@ from pathlib import Path
 from typing import Annotated, Any, Protocol
 
 import httpx
+
+if __package__:
+    from . import transport
+else:
+    import transport
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, TypeAdapter
 
 
@@ -27,7 +32,7 @@ class Article(BaseModel):
 
 
 class CropProvider(Protocol):
-    def lookup(self, name: str) -> dict[str, Any] | None: ...
+    async def lookup(self, name: str) -> dict[str, Any] | None: ...
 
 
 class CropUnavailable(Exception):
@@ -41,7 +46,7 @@ class LocalCrops:
     def __init__(self, path: Path):
         self.path = path
 
-    def lookup(self, name: str) -> dict[str, Any] | None:
+    async def lookup(self, name: str) -> dict[str, Any] | None:
         try:
             records = _catalog.validate_json(self.path.read_bytes())
         except (OSError, ValueError) as exc:
@@ -62,9 +67,9 @@ class Wikipedia:
     def __init__(self, timeout: float):
         self.timeout = timeout
 
-    def lookup(self, name: str) -> dict[str, Any] | None:
+    async def lookup(self, name: str) -> dict[str, Any] | None:
         try:
-            response = httpx.get(
+            response = await transport.get(
                 "https://en.wikipedia.org/w/api.php",
                 timeout=self.timeout,
                 params={

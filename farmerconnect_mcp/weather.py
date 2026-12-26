@@ -3,6 +3,11 @@ from datetime import date, timedelta
 from typing import Annotated, Any, Literal, Protocol
 
 import httpx
+
+if __package__:
+    from . import transport
+else:
+    import transport
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat
 
 
@@ -11,9 +16,9 @@ class WeatherUnavailable(Exception):
 
 
 class WeatherProvider(Protocol):
-    def current(self, lat: float, lng: float) -> dict[str, Any]: ...
+    async def current(self, lat: float, lng: float) -> dict[str, Any]: ...
 
-    def forecast(self, lat: float, lng: float, days: int) -> dict[str, Any]: ...
+    async def forecast(self, lat: float, lng: float, days: int) -> dict[str, Any]: ...
 
 
 class _Payload(BaseModel):
@@ -73,9 +78,9 @@ class OpenMeteo:
     def __init__(self, *, timeout: float):
         self.timeout = timeout
 
-    def _fetch(self, lat: float, lng: float, **options: str | int) -> Any:
+    async def _fetch(self, lat: float, lng: float, **options: str | int) -> Any:
         try:
-            response = httpx.get(
+            response = await transport.get(
                 "https://api.open-meteo.com/v1/forecast",
                 params={"latitude": lat, "longitude": lng, **options},
                 timeout=self.timeout,
@@ -85,8 +90,8 @@ class OpenMeteo:
         except (httpx.HTTPError, ValueError) as exc:
             raise WeatherUnavailable from exc
 
-    def current(self, lat: float, lng: float) -> dict[str, Any]:
-        raw = self._fetch(
+    async def current(self, lat: float, lng: float) -> dict[str, Any]:
+        raw = await self._fetch(
             lat, lng, current="temperature_2m,precipitation,wind_speed_10m,"
                               "weather_code,wind_direction_10m,is_day",
         )
@@ -99,8 +104,8 @@ class OpenMeteo:
             data[target] = {old: data[key].get(new) for old, new in _LEGACY_FIELDS.items()}
         return data
 
-    def forecast(self, lat: float, lng: float, days: int) -> dict[str, Any]:
-        raw = self._fetch(
+    async def forecast(self, lat: float, lng: float, days: int) -> dict[str, Any]:
+        raw = await self._fetch(
             lat, lng, forecast_days=days, timezone="auto",
             daily="weathercode,temperature_2m_max,temperature_2m_min,"
                   "precipitation_sum,windspeed_10m_max",
