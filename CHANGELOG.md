@@ -1,5 +1,6 @@
 # Unreleased
 
+- Add assess_weather_risks for dated forecast crossings of supplied temperature, precipitation and wind limits.
 - Add assess_planting_window to compare dated forecasts with caller-sourced local weather limits. Missing evidence returns an error.
 - Add get_historical_weather for validated daily ERA5 precipitation and temperature with source, retrieval time and coverage age.
 

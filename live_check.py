@@ -74,6 +74,17 @@ async def run(installed=False):
                 print("assess_planting_window", "PASS" if passed else "FAIL", flush=True)
                 if not passed:
                     failed.append("assess_planting_window")
+                wind = daily["windspeed_10m_max"]
+                risk = await client.call_tool("assess_weather_risks", {
+                    "forecast": forecast,
+                    "limits": {"source": "Integration test only", "max_wind_kmh": max(wind)},
+                })
+                report = {} if risk.isError else risk.structuredContent["result"]
+                passed = (report.get("status") == "no_crossings" and report["events"] == []
+                          and report["end"] == daily["time"][-1])
+                print("assess_weather_risks", "PASS" if passed else "FAIL", flush=True)
+                if not passed:
+                    failed.append("assess_weather_risks")
             print(name, "PASS" if ok else "FAIL", flush=True)
             if not ok:
                 failed.append(name)
