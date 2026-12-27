@@ -83,6 +83,25 @@ class Contract(unittest.IsolatedAsyncioTestCase):
             self.assertIn("error", await call("get_weather_forecast", days=1, **coords))
             payload["daily"]["precipitation_sum"] = [2]
             self.assertIn("daily", await call("get_weather_forecast", days=1, **coords))
+            args = dict(**coords, start_date="2024-02-29", end_date="2024-02-29")
+            payload.update(timezone="Africa/Lagos")
+            payload["daily_units"].update(temperature_2m_min="°C", temperature_2m_max="°C")
+            daily = dict(time=["2024-02-29"], precipitation_sum=[0],
+                         temperature_2m_min=[20], temperature_2m_max=[30])
+            for invalid in (dict(time=["2024-03-01"]), dict(precipitation_sum=[None]),
+                            dict(precipitation_sum=[-1]), dict(temperature_2m_max=[]),
+                            dict(temperature_2m_min=[31]), dict(temperature_2m_max=[True])):
+                payload["daily"] = dict(daily, **invalid)
+                self.assertIn("error", await call("get_historical_weather", **args))
+            payload["daily"] = daily
+            payload["daily_units"]["precipitation_sum"] = "inch"
+            self.assertIn("error", await call("get_historical_weather", **args))
+            payload["daily_units"]["precipitation_sum"] = "mm"
+            result = await call("get_historical_weather", **args)
+            self.assertEqual(result["daily"], daily)
+            self.assertEqual(result["model"], "ECMWF ERA5 reanalysis")
+            self.assertEqual(get.call_args.kwargs["params"]["models"], "era5")
+            self.assertEqual(get.call_args.args[0], "https://archive-api.open-meteo.com/v1/archive")
             self.assertEqual(seen, {t.name for t in (await client.list_tools()).tools})
 
     def test_invalid_inputs(self):

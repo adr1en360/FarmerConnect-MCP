@@ -179,6 +179,29 @@ async def get_weather_forecast(lat: float, lng: float, days: int = 7) -> Dict[st
 
 
 @network_tool
+async def get_historical_weather(lat: float, lng: float, start_date: str, end_date: str) -> Dict[str, Any]:
+    """ERA5 reanalysis for 1–366 local days inclusive (YYYY-MM-DD), ending at least
+    five days before today's UTC date. Modelled precipitation and temperature, not station readings.
+    """
+    if not valid_coordinates(lat, lng):
+        return {"error": "Coordinates out of range."}
+    try:
+        start, end = map(datetime.date.fromisoformat, (start_date, end_date))
+        if start.isoformat() != start_date or end.isoformat() != end_date:
+            raise ValueError
+    except ValueError:
+        return {"error": "Use calendar dates in YYYY-MM-DD format."}
+    if start.year < 1940 or not 0 <= (end - start).days < 366:
+        return {"error": "Request 1 to 366 consecutive days starting in 1940 or later."}
+    if (datetime.datetime.now(datetime.UTC).date() - end).days < 5:
+        return {"error": "ERA5 has a publication delay. End at least five days before today (UTC)."}
+    try:
+        return await weather_provider.history(lat, lng, start, end)
+    except WeatherUnavailable:
+        return {"error": "Historical weather unavailable or incomplete. Try an earlier range or retry later."}
+
+
+@network_tool
 async def forward_geocode(place_name: str, country_code: str = "") -> Dict[str, Any]:
     """Find a town by name and optional ISO country code (NG for Nigeria).
     Uses Open-Meteo without a key, LocationIQ when configured. Confirm ambiguous results.

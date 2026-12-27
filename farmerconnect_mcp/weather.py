@@ -1,5 +1,5 @@
 """Typed Open-Meteo adapter. No MCP registration or credential handling here."""
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any, Literal, Protocol
 
 import httpx
@@ -19,6 +19,8 @@ class WeatherProvider(Protocol):
     async def current(self, lat: float, lng: float) -> dict[str, Any]: ...
 
     async def forecast(self, lat: float, lng: float, days: int) -> dict[str, Any]: ...
+
+    async def history(self, lat: float, lng: float, start: date, end: date) -> dict[str, Any]: ...
 
 
 class _Payload(BaseModel):
@@ -54,6 +56,33 @@ class _DailyUnits(_Payload):
     precipitation_sum: Literal["mm"]
 
 
+class _HistoryDays(_Daily):
+    temperature_2m_min: list[FiniteFloat]
+    temperature_2m_max: list[FiniteFloat]
+
+
+class _HistoryUnits(_DailyUnits):
+    temperature_2m_min: Literal["°C"]
+    temperature_2m_max: Literal["°C"]
+
+
+class _History(BaseModel):
+    model_config = ConfigDict(strict=True)
+    timezone: str
+    daily: _HistoryDays
+    daily_units: _HistoryUnits
+
+    def check(self, start: date, end: date) -> None:
+        days = self.daily
+        expected = [(start + timedelta(days=i)).isoformat() for i in range((end - start).days + 1)]
+        if not self.timezone.strip() or days.time != expected:
+            raise ValueError("Missing timezone or incorrect coverage")
+        for _, _, low, high in zip(days.time, days.precipitation_sum, days.temperature_2m_min,
+                                   days.temperature_2m_max, strict=True):
+            if low > high:
+                raise ValueError("Inconsistent temperature range")
+
+
 class _Forecast(_Payload):
     daily: _Daily
     daily_units: _DailyUnits
@@ -78,10 +107,10 @@ class OpenMeteo:
     def __init__(self, *, timeout: float):
         self.timeout = timeout
 
-    async def _fetch(self, lat: float, lng: float, **options: str | int) -> Any:
+    async def _fetch(self, lat: float, lng: float, *, archive: bool = False, **options: str | int) -> Any:
         try:
             response = await transport.get(
-                "https://api.open-meteo.com/v1/forecast",
+                "https://archive-api.open-meteo.com/v1/archive" if archive else "https://api.open-meteo.com/v1/forecast",
                 params={"latitude": lat, "longitude": lng, **options},
                 timeout=self.timeout,
             )
@@ -116,3 +145,26 @@ class OpenMeteo:
         except (ValueError, OverflowError) as exc:
             raise WeatherUnavailable from exc
         return result.model_dump()
+
+    async def history(self, lat: float, lng: float, start: date, end: date) -> dict[str, Any]:
+        raw = await self._fetch(
+            lat, lng, archive=True, start_date=start.isoformat(), end_date=end.isoformat(),
+            models="era5", timezone="auto", daily="precipitation_sum,temperature_2m_min,temperature_2m_max",
+        )
+        try:
+            result = _History.model_validate(raw)
+            result.check(start, end)
+        except ValueError as exc:
+            raise WeatherUnavailable from exc
+        now = datetime.now(UTC)
+        return {
+            "daily": result.daily.model_dump(include={"time", "precipitation_sum", "temperature_2m_min", "temperature_2m_max"}),
+            "daily_units": result.daily_units.model_dump(include={"precipitation_sum", "temperature_2m_min", "temperature_2m_max"}),
+            "timezone": result.timezone,
+            "source": "Open-Meteo Historical Weather API",
+            "source_url": "https://open-meteo.com/en/docs/historical-weather-api",
+            "model": "ECMWF ERA5 reanalysis",
+            "license": "CC BY 4.0",
+            "retrieved_at_utc": now.isoformat(),
+            "end_date_age_days": (now.date() - end).days,
+        }

@@ -50,7 +50,7 @@ VS Code workspace file .vscode/mcp.json
   For other names only the trimmed crop title goes to Wikipedia. The location stays local.
   Submit one title per call. Blank names, multiple titles, disambiguation pages and
   unusable summaries return an error. Wikipedia supplies general reference material.
-- get_weather_now and get_weather_forecast send coordinates to Open-Meteo.
+- get_weather_now, get_weather_forecast and get_historical_weather send coordinates to Open-Meteo.
   Forecasts accept 1 through 16 days.
 - forward_geocode uses Open-Meteo for towns without a key. With a key both geocoders use LocationIQ. Reverse lookup requires a key.
   Set LOCATIONIQ_API_KEY in a private .env beside main.py for these tools only.
@@ -211,3 +211,30 @@ using `--farm-dir`. The schema upgrade is one way. Default mode exposes
 11 tools and eight prompts. Local storage adds five tools and two resource
 templates. Hosted Smithery and credentialed LocationIQ are outside the
 verified release scope. Bundled crop records lack regional source validation.
+
+## Historical weather (unreleased)
+
+Call `get_historical_weather` with public sample coordinates and inclusive
+local dates, for example
+
+```json
+{"lat":6.6,"lng":3.5,"start_date":"2024-02-28","end_date":"2024-03-01"}
+```
+
+This sends coordinates and dates to the [Open-Meteo archive](https://open-meteo.com/en/docs/historical-weather-api).
+Use 1–366 days from 1940 onward. The end date must be at least five days
+before today in UTC because ERA5 publication lags. Availability can lag further.
+The example covers three Africa/Lagos dates including leap day.
+
+Read `daily.time` alongside `precipitation_sum` (mm, all precipitation),
+`temperature_2m_min` and `temperature_2m_max` (°C). The response identifies
+the timezone, source, model and license. `retrieved_at_utc` records the fetch.
+`end_date_age_days` counts calendar days from the final local date to the
+UTC retrieval date. Neither indicates the provider's last revision. Archive
+responses bypass the current-weather cache. Missing dates, nulls and
+inconsistent units return an error. Never replace missing precipitation with zero.
+
+Credit Open-Meteo and ECMWF ERA5 (Hersbach et al., [dataset](https://doi.org/10.24381/cds.adbb2d47)).
+The [free endpoint](https://open-meteo.com/en/terms) is for non-commercial use.
+Follow [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) when reusing data.
+ERA5 represents a roughly 25 km grid. Conditions on an individual plot can differ.
