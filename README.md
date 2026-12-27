@@ -344,3 +344,37 @@ the original price. A 25% price drop breaks even. A 50% drop loses NGN
 
 See [Colorado State University Extension on enterprise budgets](https://extension.colostate.edu/docs/abm/abmenterprisebudget.pdf).
 Results describe only the inputs provided. No market price is predicted.
+
+## Estimate standard crop water demand (unreleased)
+
+Call `get_weather_forecast` for the location and days of interest. Pass its
+result as `forecast` to `estimate_crop_water_demand`. Provide `assumptions`
+with the crop, stage, area in hectares, dimensionless single crop coefficient
+and its source. The example values below are synthetic arithmetic inputs.
+
+```json
+{"crop":"Synthetic","stage":"Test","area_ha":2,"kc":0.75,"kc_source":"Arithmetic fixture"}
+```
+
+Use a locally applicable coefficient from a qualified source. Never guess
+one from the crop name. Use one stage with constant Kc across the period.
+The server checks input format and coverage. It cannot verify the source,
+stage, local suitability or forecast issue time.
+
+- [Open-Meteo](https://open-meteo.com/en/docs) supplies daily
+  `et0_fao_evapotranspiration` in mm using FAO-56 Penman–Monteith. Credit
+  Open-Meteo under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+  The [free endpoint](https://open-meteo.com/en/terms) is for non-commercial use.
+- Following [FAO-56 chapter 6, equation 58](https://www.fao.org/4/x0490e/x0490e0b.htm),
+  the tool multiplies reference ET₀ by Kc to estimate crop ET under standard,
+  well-watered, unstressed conditions. [One mm over a hectare equals 10 m³](https://www.fao.org/4/x0490e/x0490e04.htm).
+  With 4 mm ET₀ the example gives 3 mm ETc or 60 m³ over two hectares.
+- `daily` and `totals` keep `et0_mm`, `etc_mm`, `etc_m3` and
+  `precipitation_mm` separate. Use 1–16 consecutive local days starting today,
+  including hours already elapsed. Refresh the forecast if coverage or units
+  are incomplete. Missing evidence stops the calculation.
+
+**Do not apply this volume as an irrigation dose.** Gross precipitation
+does not establish effective rainfall. Soil water storage, stress, runoff
+and application efficiency are outside this estimate. The calculation
+runs locally on the supplied forecast without storing farm details.

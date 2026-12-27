@@ -94,6 +94,26 @@ async def run_example():
             raise RuntimeError("Equality incorrectly flagged")
         print("Synthetic weather risk checks passed")
 
+        async def demand():
+            reply = await client.call_tool("estimate_crop_water_demand", {
+                "forecast": sample, "assumptions": dict(crop="Synthetic", stage="Test",
+                    kc_source="Arithmetic fixture", kc=0.75, area_ha=2),
+            })
+            if reply.isError:
+                raise RuntimeError("Water demand protocol error")
+            return reply.structuredContent["result"]
+
+        if (await demand())["status"] != "insufficient_evidence":
+            raise RuntimeError("Missing ET0 accepted")
+        sample["daily_units"]["et0_fao_evapotranspiration"] = "mm"
+        sample["daily"].update(et0_fao_evapotranspiration=[4, 4, 0], precipitation_sum=[0, 10, 0])
+        water = await demand()
+        if (water["totals"] != dict(et0_mm=8, precipitation_mm=10, etc_mm=6, etc_m3=120)
+                or [row["date"] for row in water["daily"]] != dates
+                or [row["etc_mm"] for row in water["daily"]] != [3, 3, 0]):
+            raise RuntimeError("Unexpected standard crop demand")
+        print("Synthetic water demand checks passed")
+
         for start, end in (("2023-02-29", "2023-03-01"), ("2024-01-02", "2024-01-01"),
                            ("2024-01-01", "2025-01-01"), ("2099-01-01", "2099-01-02")):
             rejected = await client.call_tool("get_historical_weather", {

@@ -151,7 +151,7 @@ class OpenMeteo:
         raw = await self._fetch(
             lat, lng, forecast_days=days, timezone="auto",
             daily="weathercode,temperature_2m_max,temperature_2m_min,"
-                  "precipitation_sum,windspeed_10m_max",
+                  "precipitation_sum,windspeed_10m_max,et0_fao_evapotranspiration",
         )
         try:
             result = _Forecast.model_validate(raw)
