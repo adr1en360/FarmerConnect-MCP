@@ -1,13 +1,13 @@
-name: Verify and release v0.3.0
+name: Verify and release v0.4.0
 on:
   push:
-    branches: [main, release/v0.3.0]
+    branches: [main, release/v0.4.0]
     paths: [pyproject.toml]
 permissions:
   contents: read
 jobs:
   package:
-    if: github.ref == 'refs/heads/release/v0.3.0' || startsWith(github.event.head_commit.message, 'Prepare FarmerConnect MCP v0.3.0 (#')
+    if: github.ref == 'refs/heads/release/v0.4.0' || startsWith(github.event.head_commit.message, 'Prepare FarmerConnect MCP v0.4.0 (#')
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:
@@ -24,15 +24,18 @@ jobs:
           python -m build
           python -m venv "$RUNNER_TEMP/env"
           source "$RUNNER_TEMP/env/bin/activate"
-          python -m pip install dist/farmerconnect_mcp-0.3.0-py3-none-any.whl
+          python -m pip install dist/farmerconnect_mcp-0.4.0-py3-none-any.whl
           cd "$RUNNER_TEMP"
-          tar xzf "$GITHUB_WORKSPACE/dist/farmerconnect_mcp-0.3.0.tar.gz"
-          cd farmerconnect_mcp-0.3.0
+          tar xzf "$GITHUB_WORKSPACE/dist/farmerconnect_mcp-0.4.0.tar.gz"
+          cd farmerconnect_mcp-0.4.0
+          for file in Dockerfile .dockerignore usage_example.py live_check.py main.py; do
+            cmp "$GITHUB_WORKSPACE/$file" "$file"
+          done
           python -m unittest discover -v
           cd ..
-          python -I -c "from importlib.metadata import version; assert version('farmerconnect-mcp') == '0.3.0'"
-          python -I farmerconnect_mcp-0.3.0/usage_example.py
-          python -I farmerconnect_mcp-0.3.0/live_check.py --installed
+          python -I -c "from importlib.metadata import version; assert version('farmerconnect-mcp') == '0.4.0'"
+          python -I farmerconnect_mcp-0.4.0/usage_example.py
+          python -I farmerconnect_mcp-0.4.0/live_check.py --installed
           cd "$GITHUB_WORKSPACE/dist"
           sha256sum *.whl *.tar.gz > SHA256SUMS
       - uses: actions/upload-artifact@v4
@@ -41,7 +44,7 @@ jobs:
           path: dist/
           if-no-files-found: error
   publish:
-    if: github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Prepare FarmerConnect MCP v0.3.0 (#')
+    if: github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Prepare FarmerConnect MCP v0.4.0 (#')
     needs: package
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -73,10 +76,13 @@ jobs:
             test "$state" = success
           done
           test "$(gh api "$repo/commits/main" --jq .sha)" = "$GITHUB_SHA"
-          test "$(gh api "$repo/git/matching-refs/tags/v0.3.0" --jq 'length')" = 0
-          gh release create v0.3.0 --target "$GITHUB_SHA" --title "FarmerConnect MCP v0.3.0" \
-            --notes "Local stdio release with validated providers, GeoJSON field measurement and optional private SQLite profiles, activities and resources. Back up existing farm databases before upgrading. See [installation and limitations](https://github.com/$GH_REPO/blob/v0.3.0/README.md#version-030) and [changes](https://github.com/$GH_REPO/blob/v0.3.0/CHANGELOG.md). Verify the two Python distributions against SHA256SUMS." \
-            farmerconnect_mcp-0.3.0-py3-none-any.whl farmerconnect_mcp-0.3.0.tar.gz SHA256SUMS
-          gh release view v0.3.0 --json isDraft,targetCommitish,assets,url > release.json
+          test "$(gh api "$repo/git/matching-refs/tags/v0.4.0" --jq 'length')" = 0
+          gh release create v0.4.0 --target "$GITHUB_SHA" --title "FarmerConnect MCP v0.4.0" \
+            --notes "Adds historical weather, planting and risk checks against user limits, budget scenarios, FAO-56 crop water estimates and an offline Docker example. Water demand is not an irrigation prescription. Back up existing farm databases before upgrading. See [installation and limitations](https://github.com/$GH_REPO/blob/v0.4.0/README.md#version-040) and [changes](https://github.com/$GH_REPO/blob/v0.4.0/CHANGELOG.md). Verify the two Python distributions against SHA256SUMS." \
+            farmerconnect_mcp-0.4.0-py3-none-any.whl farmerconnect_mcp-0.4.0.tar.gz SHA256SUMS
+          gh release view v0.4.0 --json isDraft,targetCommitish,assets,url > release.json
           jq -e --arg sha "$GITHUB_SHA" '(.isDraft == false) and (.targetCommitish == $sha) and (.assets | length == 3)' release.json
+          gh release download v0.4.0 --dir downloaded
+          cmp SHA256SUMS downloaded/SHA256SUMS
+          (cd downloaded && sha256sum -c SHA256SUMS)
           jq -r .url release.json
