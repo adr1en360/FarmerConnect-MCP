@@ -42,7 +42,9 @@ async def run_example(docker=False):
         prompts = {prompt.name for prompt in (await client.list_prompts()).prompts}
         resources = (await client.list_resources()).resources
         print(f"Discovered {len(tools)} tools, {len(prompts)} prompts and {len(resources)} resources")
-        if not {"get_crop_info", "calculate_agro_metric", "measure_field"} <= tools or "watering_advice" not in prompts:
+        if (len(tools), len(prompts), len(resources)) != (16, 8, 0):
+            raise RuntimeError("Unexpected default MCP discovery counts")
+        if not {"get_crop_info", "get_historical_weather", "calculate_agro_metric", "measure_field"} <= tools or "watering_advice" not in prompts:
             raise RuntimeError("Required MCP capabilities are missing")
 
         harvest = await client.call_tool("calculate_agro_metric", {

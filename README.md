@@ -196,23 +196,23 @@ data in temporary directories. Its sample count of 1,000 plants on about
 0.92318 ha gives about 1,083.21 plants per hectare. This illustrates the
 calculation only.
 
-## Version 0.3.0
+## Version 0.4.0
 
 Use the [GitHub releases page](https://github.com/adr1en360/FarmerConnect-MCP/releases)
 for versioned downloads. Download the wheel, the Python source distribution
 and SHA256SUMS into an empty folder. On Linux run `sha256sum -c SHA256SUMS`.
 On Windows compare `Get-FileHash * -Algorithm SHA256` with SHA256SUMS.
 In a fresh Python 3.11–3.14 environment run
-`python -m pip install farmerconnect_mcp-0.3.0-py3-none-any.whl`, then
+`python -m pip install farmerconnect_mcp-0.4.0-py3-none-any.whl`, then
 `farmerconnect-mcp`. The command waits for an MCP client on stdio.
 
 Back up any existing private farm database with the server stopped before
 using `--farm-dir`. The schema upgrade is one way. Default mode exposes
-11 tools and eight prompts. Local storage adds five tools and two resource
+16 tools and eight prompts. Local storage adds five tools and two resource
 templates. Hosted Smithery and credentialed LocationIQ are outside the
 verified release scope. Bundled crop records lack regional source validation.
 
-## Historical weather (unreleased)
+## Historical weather
 
 Call `get_historical_weather` with public sample coordinates and inclusive
 local dates, for example
@@ -239,7 +239,7 @@ The [free endpoint](https://open-meteo.com/en/terms) is for non-commercial use.
 Follow [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) when reusing data.
 ERA5 represents a roughly 25 km grid. Conditions on an individual plot can differ.
 
-## Screen planting windows (unreleased)
+## Screen planting windows
 
 1. Obtain criteria applicable to the crop, variety, location and season from
    a local extension adviser or another qualified source. Confirm the source
@@ -273,7 +273,7 @@ the supplied forecast, its issue time, the location or the criteria source.
 Keep the same location throughout. Run `python usage_example.py` for a
 synthetic example and `python live_check.py --installed` for the live handoff.
 
-## Explain weather risks (unreleased)
+## Explain weather risks
 
 Pass a fresh `get_weather_forecast` result as `forecast` to
 `assess_weather_risks`. Supply `limits` with a source and at least one
@@ -306,7 +306,7 @@ yourself. Today's daily values include elapsed hours.
 See [Open-Meteo daily variables](https://open-meteo.com/en/docs) and the
 provider attribution and free API terms above.
 
-## Simulate a harvest budget (unreleased)
+## Simulate a harvest budget
 
 Call `simulate_farm_budget` with the following synthetic MCP arguments.
 
@@ -345,7 +345,7 @@ the original price. A 25% price drop breaks even. A 50% drop loses NGN
 See [Colorado State University Extension on enterprise budgets](https://extension.colostate.edu/docs/abm/abmenterprisebudget.pdf).
 Results describe only the inputs provided. No market price is predicted.
 
-## Estimate standard crop water demand (unreleased)
+## Estimate standard crop water demand
 
 Call `get_weather_forecast` for the location and days of interest. Pass its
 result as `forecast` to `estimate_crop_water_demand`. Provide `assumptions`
