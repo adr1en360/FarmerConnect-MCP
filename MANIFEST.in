@@ -1,3 +1,4 @@
 include main.py usage_example.py live_check.py
 include test_*.py
 include CONTRIBUTING.md SECURITY.md CHANGELOG.md
+include Dockerfile .dockerignore
