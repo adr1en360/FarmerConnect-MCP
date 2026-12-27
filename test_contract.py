@@ -46,6 +46,8 @@ class Contract(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(missing["status"], "insufficient_evidence")
             invalid = await call("simulate_farm_budget", budget={})
             self.assertIn("error", invalid)
+            missing = await call("estimate_crop_water_demand", forecast={}, assumptions={})
+            self.assertEqual(missing["status"], "insufficient_evidence")
             get.assert_not_called()
 
             for crop in ("maize", "cassava", "sorghum", "yams", "millet"):
@@ -109,6 +111,29 @@ class Contract(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(get.call_args.kwargs["params"]["models"], "era5")
             self.assertEqual(get.call_args.args[0], "https://archive-api.open-meteo.com/v1/archive")
             self.assertEqual(seen, {t.name for t in (await client.list_tools()).tools})
+
+    def test_standard_crop_demand(self):
+        from datetime import UTC, datetime
+        today = datetime.now(UTC).date().isoformat()
+        key = "et0_fao_evapotranspiration"
+        daily = dict(time=[today], precipitation_sum=[0], temperature_2m_min=[10],
+                     temperature_2m_max=[20], et0_fao_evapotranspiration=[4])
+        units = dict(precipitation_sum="mm", temperature_2m_min="°C",
+                     temperature_2m_max="°C", et0_fao_evapotranspiration="mm")
+        sample = dict(timezone="UTC", daily=daily, daily_units=units)
+        inputs = dict(crop="Test", stage="Fixture", kc_source="Test only", kc=1.25, area_ha=0.5)
+        estimate = main.estimate_crop_water_demand
+        self.assertEqual(estimate(sample, inputs)["totals"],
+                         dict(et0_mm=4, precipitation_mm=0, etc_mm=5, etc_m3=25))
+        for change in (dict(kc=True), dict(kc=-1), dict(kc=float("inf")), dict(area_ha=0),
+                       dict(stage=" "), dict(kc_source=""), dict(crop=""), dict(extra=1)):
+            self.assertIn("error", estimate(sample, dict(inputs, **change)))
+        for values in ([], [None], [-1], [True], [float("nan")], [1, 2]):
+            self.assertIn("error", estimate(dict(sample, daily={**daily, key: values}), inputs))
+        for change in (dict(daily_units={**units, key: "inch"}), dict(timezone="Unknown"),
+                       dict(daily=dict(daily, time=["2000-01-01"])), dict(daily=dict(daily, precipitation_sum=[None]))):
+            self.assertIn("error", estimate(dict(sample, **change), inputs))
+        self.assertIn("error", estimate(sample, dict(inputs, kc=1e308)))
 
     def test_budget_precision_and_zeroes(self):
         budget = dict(currency="NGN", costs={"a": "0.1", "b": 0.2}, saleable_kg="3",

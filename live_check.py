@@ -1,6 +1,7 @@
 """Optional provider probe. Uses public example locations and no credentials."""
 import argparse
 import asyncio
+from math import isclose
 from datetime import date, datetime
 import sys
 from pathlib import Path
@@ -85,6 +86,19 @@ async def run(installed=False):
                 print("assess_weather_risks", "PASS" if passed else "FAIL", flush=True)
                 if not passed:
                     failed.append("assess_weather_risks")
+                water = await client.call_tool("estimate_crop_water_demand", {
+                    "forecast": forecast, "assumptions": dict(crop="Synthetic", stage="Fixture",
+                        kc_source="Integration check only", kc=0.5, area_ha=2),
+                })
+                estimate = {} if water.isError else water.structuredContent["result"]
+                reference = daily.get("et0_fao_evapotranspiration", [])
+                passed = (len(reference) == 3 and "totals" in estimate
+                          and isclose(estimate["totals"]["etc_m3"], sum(reference) * 10)
+                          and [row["date"] for row in estimate["daily"]] == daily["time"]
+                          and [row["precipitation_mm"] for row in estimate["daily"]] == daily["precipitation_sum"])
+                print("estimate_crop_water_demand", "PASS" if passed else "FAIL", flush=True)
+                if not passed:
+                    failed.append("estimate_crop_water_demand")
             print(name, "PASS" if ok else "FAIL", flush=True)
             if not ok:
                 failed.append(name)
