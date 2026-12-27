@@ -238,3 +238,37 @@ Credit Open-Meteo and ECMWF ERA5 (Hersbach et al., [dataset](https://doi.org/10.
 The [free endpoint](https://open-meteo.com/en/terms) is for non-commercial use.
 Follow [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) when reusing data.
 ERA5 represents a roughly 25 km grid. Conditions on an individual plot can differ.
+
+## Screen planting windows (unreleased)
+
+1. Obtain criteria applicable to the crop, variety, location and season from
+   a local extension adviser or another qualified source. Confirm the source
+   specifies limits for total precipitation and daily air temperatures.
+   Do not invent missing values or derive them from the bundled crop notes.
+2. Request a fresh `get_weather_forecast` for the location (up to 16 days).
+   Pass its result object as `forecast` to `assess_planting_window`.
+3. Pass `criteria` with the following fields. The numbers below are synthetic
+   test data only and have no agronomic meaning.
+
+```json
+{"crop":"Synthetic","region":"Fixture","source":"Arithmetic test only",
+ "days":2,"min_total_mm":0.3,"max_total_mm":1,"min_air_c":1,"max_air_c":4}
+```
+
+The tool runs locally without storing the inputs. It checks every overlapping
+window of the requested length. Limits are inclusive. Each window reports
+the sum of [Open-Meteo precipitation](https://open-meteo.com/en/docs)
+(including snow, in mm), lowest daily minimum and highest daily maximum
+at 2 m (°C), and any failed limits. See the provider attribution above.
+The first window includes elapsed hours of the current local day.
+
+- `criteria_met` lists matching start dates. A match alone cannot establish
+  suitability. Verify soil moisture, drainage, field conditions and local advice.
+- `no_match` means every complete window failed at least one limit.
+- `insufficient_evidence` includes an error. Check the source, units, date
+  coverage and values before retrying.
+
+The forecast must start today in its timezone. The tool cannot authenticate
+the supplied forecast, its issue time, the location or the criteria source.
+Keep the same location throughout. Run `python usage_example.py` for a
+synthetic example and `python live_check.py --installed` for the live handoff.
