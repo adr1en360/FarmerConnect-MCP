@@ -49,6 +49,25 @@ async def run_example():
             raise RuntimeError("Expected no matching windows")
         print("Synthetic planting window checks passed")
 
+        async def risks(**limits):
+            reply = await client.call_tool("assess_weather_risks", {
+                "forecast": sample, "limits": dict(source="Synthetic test only", **limits),
+            })
+            if reply.isError:
+                raise RuntimeError("Risk assessment protocol error")
+            return reply.structuredContent["result"]
+
+        if (await risks(max_wind_kmh=1))["status"] != "insufficient_evidence":
+            raise RuntimeError("Missing wind accepted")
+        report = await risks(max_air_c=3)
+        if report["events"] != [dict(metric="max_air_c", direction="above", unit="°C",
+                                     limit=3, start=dates[1], end=dates[2], days=2,
+                                     extreme=5, extreme_date=dates[2])]:
+            raise RuntimeError("Unexpected high temperature event")
+        if (await risks(max_air_c=5, min_air_c=0, max_daily_mm=2))["status"] != "no_crossings":
+            raise RuntimeError("Equality incorrectly flagged")
+        print("Synthetic weather risk checks passed")
+
         for start, end in (("2023-02-29", "2023-03-01"), ("2024-01-02", "2024-01-01"),
                            ("2024-01-01", "2025-01-01"), ("2099-01-01", "2099-01-02")):
             rejected = await client.call_tool("get_historical_weather", {

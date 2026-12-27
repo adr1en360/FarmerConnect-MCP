@@ -1,10 +1,8 @@
 """Compare forecast windows with caller-supplied local rules."""
-from datetime import datetime, timedelta
 from decimal import Decimal
 from math import isfinite
 from typing import Annotated, Any, Dict
 
-import pytz
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, StringConstraints
 
 if __package__:
@@ -41,14 +39,10 @@ def assess_planting_window(forecast: Dict[str, Any], criteria: Dict[str, Any]) -
         return {"status": "insufficient_evidence", "error": "Supply sourced local criteria with ordered limits and 1–16 days."}
 
     try:
-        data = DailyWeather.model_validate(forecast)
+        data = DailyWeather.from_forecast(forecast, rule.days)
         daily = data.daily
         count = len(daily.time)
-        if not rule.days <= count <= 16:
-            raise ValueError
-        today = datetime.now(pytz.timezone(data.timezone)).date()
-        data.check(today, today + timedelta(days=count - 1))
-    except (ValueError, pytz.UnknownTimeZoneError):
+    except ValueError:
         return {"status": "insufficient_evidence",
                 "error": "Refresh get_weather_forecast. Need complete local days from today in mm and °C."}
 

@@ -15,6 +15,7 @@ if __package__:
     from . import transport
     from .fields import measure_field
     from .planting import assess_planting_window
+    from .risks import assess_weather_risks
     from .geocoding import Geocoder, GeocodingUnavailable, LocationIQ, OpenMeteoGeocoder
     from .crops import CropProvider, CropUnavailable, LocalCrops, Wikipedia
     from .weather import OpenMeteo, WeatherProvider, WeatherUnavailable
@@ -22,6 +23,7 @@ else:  # Direct execution of server.py from a checkout
     import transport
     from fields import measure_field
     from planting import assess_planting_window
+    from risks import assess_weather_risks
     from geocoding import Geocoder, GeocodingUnavailable, LocationIQ, OpenMeteoGeocoder
     from crops import CropProvider, CropUnavailable, LocalCrops, Wikipedia
     from weather import OpenMeteo, WeatherProvider, WeatherUnavailable
@@ -29,6 +31,7 @@ else:  # Direct execution of server.py from a checkout
 mcp = FastMCP("farmerconnect-mcp", lifespan=transport.lifespan)
 mcp.tool()(measure_field)
 mcp.tool()(assess_planting_window)
+mcp.tool()(assess_weather_risks)
 
 
 def network_tool(fn):

@@ -3,6 +3,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any, Literal, Protocol
 
 import httpx
+import pytz
 
 if __package__:
     from . import transport
@@ -71,6 +72,19 @@ class DailyWeather(BaseModel):
     timezone: str
     daily: _TemperatureDays
     daily_units: _TemperatureUnits
+
+    @classmethod
+    def from_forecast(cls, forecast: dict, minimum_days: int = 1):
+        data = cls.model_validate(forecast)
+        count = len(data.daily.time)
+        if not minimum_days <= count <= 16:
+            raise ValueError("Invalid forecast length")
+        try:
+            today = datetime.now(pytz.timezone(data.timezone)).date()
+        except pytz.UnknownTimeZoneError as exc:
+            raise ValueError("Unknown forecast timezone") from exc
+        data.check(today, today + timedelta(days=count - 1))
+        return data
 
     def check(self, start: date, end: date) -> None:
         days = self.daily

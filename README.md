@@ -272,3 +272,36 @@ The forecast must start today in its timezone. The tool cannot authenticate
 the supplied forecast, its issue time, the location or the criteria source.
 Keep the same location throughout. Run `python usage_example.py` for a
 synthetic example and `python live_check.py --installed` for the live handoff.
+
+## Explain weather risks (unreleased)
+
+Pass a fresh `get_weather_forecast` result as `forecast` to
+`assess_weather_risks`. Supply `limits` with a source and at least one
+applicable daily limit. Use guidance for the specific location, crop stage
+or operation. This synthetic example only illustrates the format.
+
+```json
+{"source":"Synthetic test only","max_air_c":3}
+```
+
+| Limit | Forecast value checked | Crossing |
+| --- | --- | --- |
+| min_air_c | Minimum 2 m air temperature (°C) | Below |
+| max_air_c | Maximum 2 m air temperature (°C) | Above |
+| max_daily_mm | Total precipitation including snow (mm) | Above |
+| max_wind_kmh | Maximum 10 m wind speed (km/h) (gusts are a separate variable) | Above |
+
+For daily highs of 3, 4 and 5 °C the example returns one two-day event
+starting on day two, peaking at 5 °C on day three. Equality breaks a run.
+Overlapping metrics produce separate events. Ties use the earliest extreme.
+Each event includes the limit, direction, unit and local dates.
+
+The tool runs locally and stores nothing. It requires 1–16 consecutive dates
+from local today, daily temperature extremes and precipitation. Wind is
+required only for wind checks. Missing evidence returns `insufficient_evidence`.
+`no_crossings` applies only to the supplied limits. Neither result establishes
+field safety or predicts damage. Verify the source, location and issue time
+yourself. Today's daily values include elapsed hours.
+
+See [Open-Meteo daily variables](https://open-meteo.com/en/docs) and the
+provider attribution and free API terms above.

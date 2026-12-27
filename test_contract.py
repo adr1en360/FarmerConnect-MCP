@@ -42,6 +42,8 @@ class Contract(unittest.IsolatedAsyncioTestCase):
             self.assertAlmostEqual(field["area_m2"], 6154.54, delta=0.01)
             missing = await call("assess_planting_window", forecast={}, criteria={})
             self.assertEqual(missing["status"], "insufficient_evidence")
+            missing = await call("assess_weather_risks", forecast={}, limits={})
+            self.assertEqual(missing["status"], "insufficient_evidence")
             get.assert_not_called()
 
             for crop in ("maize", "cassava", "sorghum", "yams", "millet"):
@@ -105,6 +107,30 @@ class Contract(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(get.call_args.kwargs["params"]["models"], "era5")
             self.assertEqual(get.call_args.args[0], "https://archive-api.open-meteo.com/v1/archive")
             self.assertEqual(seen, {t.name for t in (await client.list_tools()).tools})
+
+    def test_weather_events_and_missing_evidence(self):
+        from datetime import UTC, datetime, timedelta
+        today = datetime.now(UTC).date()
+        dates = [(today + timedelta(days=i)).isoformat() for i in range(4)]
+        daily = dict(time=dates, precipitation_sum=[2, 2, 1, 3], temperature_2m_min=[-2, -3, 1, 2],
+                     temperature_2m_max=[1, 2, 3, 4], windspeed_10m_max=[1, 1, 2, 2])
+        units = dict(precipitation_sum="mm", temperature_2m_min="°C", temperature_2m_max="°C",
+                     windspeed_10m_max="km/h")
+        sample = dict(timezone="UTC", daily=daily, daily_units=units)
+        rule = dict(source="Synthetic", min_air_c=0, max_daily_mm=1, max_wind_kmh=1)
+        assess = main.assess_weather_risks
+        events = assess(sample, rule)["events"]
+        self.assertEqual([(e["metric"], e["days"], e["extreme_date"]) for e in events], [
+            ("min_air_c", 2, dates[1]), ("max_daily_mm", 2, dates[0]),
+            ("max_wind_kmh", 2, dates[2]), ("max_daily_mm", 1, dates[3])])
+        for change in (dict(max_wind_kmh=-1), dict(max_air_c=-1), dict(source=" "),
+                       dict(min_air_c=True), dict(max_daily_mm=float("inf")), dict(extra=1)):
+            self.assertIn("error", assess(sample, dict(rule, **change)))
+        for change in (dict(timezone="Unknown"), dict(daily_units=dict(units, windspeed_10m_max="mph")),
+                       dict(daily=dict(daily, time=dates[::-1])), dict(daily=dict(daily, windspeed_10m_max=[0])),
+                       dict(daily=dict(daily, windspeed_10m_max=[True]*4)),
+                       dict(daily=dict(daily, precipitation_sum=[None]*4))):
+            self.assertEqual(assess(dict(sample, **change), rule)["status"], "insufficient_evidence")
 
     def test_planting_requires_complete_evidence(self):
         from datetime import UTC, datetime
