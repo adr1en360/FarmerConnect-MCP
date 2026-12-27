@@ -23,6 +23,14 @@ async def run_example():
         if not {"get_crop_info", "calculate_agro_metric", "measure_field"} <= tools or "watering_advice" not in prompts:
             raise RuntimeError("Required MCP capabilities are missing")
 
+        for start, end in (("2023-02-29", "2023-03-01"), ("2024-01-02", "2024-01-01"),
+                           ("2024-01-01", "2025-01-01"), ("2099-01-01", "2099-01-02")):
+            rejected = await client.call_tool("get_historical_weather", {
+                "lat": 6.6, "lng": 3.5, "start_date": start, "end_date": end,
+            })
+            if rejected.isError or not rejected.structuredContent["result"].get("error"):
+                raise RuntimeError("Invalid archive range accepted")
+
         invalid_place = await client.call_tool(
             "forward_geocode", {"place_name": "Ikorodu", "country_code": "NGA"}
         )

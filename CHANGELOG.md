@@ -1,3 +1,7 @@
+# Unreleased
+
+- Add get_historical_weather for validated daily ERA5 precipitation and temperature with source, retrieval time and coverage age.
+
 # 0.3.0 (2026-12-26)
 
 - Load local crop records from the server directory regardless of client working directory.

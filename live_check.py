@@ -1,11 +1,28 @@
 """Optional provider probe. Uses public example locations and no credentials."""
 import argparse
 import asyncio
+from datetime import date, datetime
 import sys
 from pathlib import Path
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
+
+
+def check_history(result):
+    daily = result["daily"]
+    units = result["daily_units"]
+    retrieved = datetime.fromisoformat(result["retrieved_at_utc"])
+    return (
+        result["timezone"] == "Africa/Lagos" and result["model"] == "ECMWF ERA5 reanalysis"
+        and result["end_date_age_days"] == (retrieved.date() - date(2024, 3, 1)).days
+        and daily["time"] == ["2024-02-28", "2024-02-29", "2024-03-01"]
+        and units["precipitation_sum"] == "mm"
+        and units["temperature_2m_min"] == units["temperature_2m_max"] == "°C"
+        and all(mm >= 0 and low <= high for _, mm, low, high in zip(
+            daily["time"], daily["precipitation_sum"], daily["temperature_2m_min"],
+            daily["temperature_2m_max"], strict=True))
+    )
 
 
 async def run(installed=False):
@@ -27,6 +44,8 @@ async def run(installed=False):
             ("get_weather_forecast", dict(**coords, days=3), lambda r: len(r["daily"]["time"]) == len(r["daily"]["precipitation_sum"]) == 3
              and r["daily_units"]["precipitation_sum"] == "mm"
              and all(mm >= 0 for mm in r["daily"]["precipitation_sum"])),
+            ("get_historical_weather", dict(**coords, start_date="2024-02-28", end_date="2024-03-01"),
+             check_history),
             ("get_crop_info", dict(crop_name="Rice", location="Nigeria"), lambda r: r["source"] == "Wikipedia" and r["crop_name"] == "Rice"
              and bool(r["summary"]) and r["url"].startswith("https://en.wikipedia.org/wiki/")),
         ]:
