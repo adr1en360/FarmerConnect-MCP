@@ -56,21 +56,21 @@ class _DailyUnits(_Payload):
     precipitation_sum: Literal["mm"]
 
 
-class _HistoryDays(_Daily):
+class _TemperatureDays(_Daily):
     temperature_2m_min: list[FiniteFloat]
     temperature_2m_max: list[FiniteFloat]
 
 
-class _HistoryUnits(_DailyUnits):
+class _TemperatureUnits(_DailyUnits):
     temperature_2m_min: Literal["°C"]
     temperature_2m_max: Literal["°C"]
 
 
-class _History(BaseModel):
+class DailyWeather(BaseModel):
     model_config = ConfigDict(strict=True)
     timezone: str
-    daily: _HistoryDays
-    daily_units: _HistoryUnits
+    daily: _TemperatureDays
+    daily_units: _TemperatureUnits
 
     def check(self, start: date, end: date) -> None:
         days = self.daily
@@ -152,7 +152,7 @@ class OpenMeteo:
             models="era5", timezone="auto", daily="precipitation_sum,temperature_2m_min,temperature_2m_max",
         )
         try:
-            result = _History.model_validate(raw)
+            result = DailyWeather.model_validate(raw)
             result.check(start, end)
         except ValueError as exc:
             raise WeatherUnavailable from exc

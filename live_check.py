@@ -58,6 +58,22 @@ async def run(installed=False):
                 ok = not reply.isError and check(reply.structuredContent["result"])
             except (KeyError, TypeError):
                 ok = False
+            if ok and name == "get_weather_forecast":
+                forecast = reply.structuredContent["result"]
+                daily = forecast["daily"]
+                # Derive one-day equality bounds solely to test the live handoff.
+                mm = daily["precipitation_sum"][0]
+                criteria = dict(crop="Synthetic", region="Ikorodu", source="Integration test only",
+                                days=1, min_total_mm=mm, max_total_mm=mm,
+                                min_air_c=daily["temperature_2m_min"][0],
+                                max_air_c=daily["temperature_2m_max"][0])
+                screen = await client.call_tool("assess_planting_window", dict(forecast=forecast, criteria=criteria))
+                result = {} if screen.isError else screen.structuredContent["result"]
+                passed = (result.get("status") == "criteria_met" and len(result["windows"]) == 3
+                          and result["matching_starts"][0] == daily["time"][0])
+                print("assess_planting_window", "PASS" if passed else "FAIL", flush=True)
+                if not passed:
+                    failed.append("assess_planting_window")
             print(name, "PASS" if ok else "FAIL", flush=True)
             if not ok:
                 failed.append(name)

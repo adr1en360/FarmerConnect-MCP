@@ -1,5 +1,6 @@
 """Run a real, offline MCP client against the installed command."""
 import asyncio
+from datetime import UTC, datetime, timedelta
 import json
 import tempfile
 from pathlib import Path
@@ -22,6 +23,31 @@ async def run_example():
         print(f"Discovered {len(tools)} tools, {len(prompts)} prompts and {len(resources)} resources")
         if not {"get_crop_info", "calculate_agro_metric", "measure_field"} <= tools or "watering_advice" not in prompts:
             raise RuntimeError("Required MCP capabilities are missing")
+
+        today = datetime.now(UTC).date()
+        dates = [(today + timedelta(days=i)).isoformat() for i in range(3)]
+        sample = dict(timezone="UTC", daily_units=dict(precipitation_sum="mm",
+                      temperature_2m_min="°C", temperature_2m_max="°C"),
+                      daily=dict(time=dates, precipitation_sum=[0.1, 0.2, 2],
+                                 temperature_2m_min=[1, 2, 0], temperature_2m_max=[3, 4, 5]))
+        rule = dict(crop="Synthetic", region="Fixture", source="Arithmetic test only",
+                    days=2, min_total_mm=0.3, max_total_mm=1, min_air_c=1, max_air_c=4)
+
+        async def screen(criteria):
+            reply = await client.call_tool("assess_planting_window", {"forecast": sample, "criteria": criteria})
+            if reply.isError:
+                raise RuntimeError("Planting screen protocol error")
+            return reply.structuredContent["result"]
+
+        if (await screen(dict(rule, source=" ")))["status"] != "insufficient_evidence":
+            raise RuntimeError("Accepted missing source")
+        result = await screen(rule)
+        if (result["matching_starts"] != dates[:1] or result["windows"][0]["total_mm"] != 0.3
+                or result["windows"][1]["failed"] != ["max_total_mm", "min_air_c", "max_air_c"]):
+            raise RuntimeError("Planting window comparison failed")
+        if (await screen(dict(rule, min_total_mm=1)))["status"] != "no_match":
+            raise RuntimeError("Expected no matching windows")
+        print("Synthetic planting window checks passed")
 
         for start, end in (("2023-02-29", "2023-03-01"), ("2024-01-02", "2024-01-01"),
                            ("2024-01-01", "2025-01-01"), ("2099-01-01", "2099-01-02")):

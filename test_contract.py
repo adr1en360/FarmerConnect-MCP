@@ -40,6 +40,8 @@ class Contract(unittest.IsolatedAsyncioTestCase):
             triangle = [[0, 0], [0.001, 0], [0, 0.001], [0, 0]]
             field = await call("measure_field", geometry={"type": "Polygon", "coordinates": [triangle]})
             self.assertAlmostEqual(field["area_m2"], 6154.54, delta=0.01)
+            missing = await call("assess_planting_window", forecast={}, criteria={})
+            self.assertEqual(missing["status"], "insufficient_evidence")
             get.assert_not_called()
 
             for crop in ("maize", "cassava", "sorghum", "yams", "millet"):
@@ -103,6 +105,24 @@ class Contract(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(get.call_args.kwargs["params"]["models"], "era5")
             self.assertEqual(get.call_args.args[0], "https://archive-api.open-meteo.com/v1/archive")
             self.assertEqual(seen, {t.name for t in (await client.list_tools()).tools})
+
+    def test_planting_requires_complete_evidence(self):
+        from datetime import UTC, datetime
+        today = datetime.now(UTC).date().isoformat()
+        daily = dict(time=[today], precipitation_sum=[0], temperature_2m_min=[-1], temperature_2m_max=[1])
+        units = dict(precipitation_sum="mm", temperature_2m_min="°C", temperature_2m_max="°C")
+        sample = dict(timezone="UTC", daily=daily, daily_units=units)
+        rule = dict(crop="Test", region="Test", source="Fixture", days=1,
+                    min_total_mm=0, max_total_mm=0, min_air_c=-1, max_air_c=1)
+        assess = main.assess_planting_window
+        self.assertEqual(assess(sample, rule)["matching_starts"], [today])
+        for change in (dict(days=2), dict(days=True), dict(min_total_mm=1), dict(max_air_c=-2),
+                       dict(min_air_c=float("nan")), dict(region="")):
+            self.assertIn("error", assess(sample, dict(rule, **change)))
+        for change in (dict(timezone="Invalid"), dict(daily_units=dict(units, precipitation_sum="inch")),
+                       dict(daily=dict(daily, time=["2000-01-01"])), dict(daily=dict(daily, precipitation_sum=[None])),
+                       dict(daily=dict(daily, temperature_2m_max=[]))):
+            self.assertIn("error", assess(dict(sample, **change), rule))
 
     def test_invalid_inputs(self):
         for value in (-1, 2.5, True, "NaN", "inf"):
