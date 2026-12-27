@@ -1,5 +1,7 @@
 """Run a real, offline MCP client against the installed command."""
+import argparse
 import asyncio
+import os
 from datetime import UTC, datetime, timedelta
 import json
 import tempfile
@@ -9,8 +11,27 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 
-async def run_example():
-    server = StdioServerParameters(command="farmerconnect-mcp")
+def server_params(docker, directory=None):
+    if not docker:
+        args = [] if directory is None else ["--farm-dir", str(directory)]
+        return StdioServerParameters(command="farmerconnect-mcp", args=args)
+
+    args = ["run", "--pull=never", "--rm", "-i", "--read-only", "--network=none",
+            "--cap-drop=ALL", "--security-opt=no-new-privileges"]
+    if directory is not None:
+        if not hasattr(os, "getuid") or os.getuid() == 0 or "," in str(directory):
+            raise RuntimeError("Use a non-root Linux account and a temporary path without commas")
+        directory.mkdir(mode=0o700, exist_ok=True)
+        args.extend(["--user", f"{os.getuid()}:{os.getgid()}",
+                     "--mount", f"type=bind,src={directory},dst=/private"])
+    args.append("farmerconnect-mcp:local")
+    if directory is not None:
+        args.extend(["--farm-dir", "/private"])
+    return StdioServerParameters(command="docker", args=args)
+
+
+async def run_example(docker=False):
+    server = server_params(docker)
     async with stdio_client(server) as streams, ClientSession(*streams) as client:
         await client.initialize()
         tools = {tool.name for tool in (await client.list_tools()).tools}
@@ -189,12 +210,12 @@ async def run_example():
         return field["area_ha"]
 
 
-async def profile_example(area_ha):
+async def profile_example(area_ha, docker=False):
     with tempfile.TemporaryDirectory() as tmp:
         profile = {"name": "Synthetic A", "crop": "maize", "area_ha": area_ha}
         for phase, folder in enumerate(("a", "a", "b")):
             directory = Path(tmp).resolve() / folder
-            server = StdioServerParameters(command="farmerconnect-mcp", args=["--farm-dir", str(directory)])
+            server = server_params(docker, directory)
             async with stdio_client(server) as streams, ClientSession(*streams) as client:
                 await client.initialize()
 
@@ -259,5 +280,8 @@ async def profile_example(area_ha):
 
 
 if __name__ == "__main__":
-    measured_ha = asyncio.run(run_example())
-    asyncio.run(profile_example(measured_ha))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--docker", action="store_true", help="Use the local Docker image")
+    docker = parser.parse_args().docker
+    measured_ha = asyncio.run(run_example(docker))
+    asyncio.run(profile_example(measured_ha, docker))

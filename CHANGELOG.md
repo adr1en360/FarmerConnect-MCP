@@ -1,5 +1,6 @@
 # Unreleased
 
+- Run the installed server as a non-root Docker stdio process and test offline workflows with `python usage_example.py --docker`.
 - Request daily reference ET₀ with forecasts. Add estimate_crop_water_demand for standard FAO-56 ETc using caller-sourced Kc and hectares.
 - Add offline simulate_farm_budget for itemized costs, profit, break-even price and kilograms, and independent sale price changes.
 - Add assess_weather_risks for dated forecast crossings of supplied temperature, precipitation and wind limits.

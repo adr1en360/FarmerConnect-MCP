@@ -378,3 +378,30 @@ stage, local suitability or forecast issue time.
 does not establish effective rainfall. Soil water storage, stress, runoff
 and application efficiency are outside this estimate. The calculation
 runs locally on the supplied forecast without storing farm details.
+
+## Docker stdio example
+
+From the checkout with a Python virtual environment active, use a non-root
+Linux account with a local Docker Engine and matching host/container UIDs.
+
+```sh
+python -m pip install 'mcp>=1.29,<2'
+docker build -t farmerconnect-mcp:local .
+root="$PWD"
+(cd "$(mktemp -d)" && python -I "$root/usage_example.py" --docker)
+```
+
+The build downloads dependencies. The client then runs offline, checks the
+default stateless tools and starts fresh containers with temporary private
+directories to verify synthetic farm history across restarts and isolation.
+No image is published. For a stateless MCP client use command `docker` with
+these arguments (keep stdin open and omit a TTY).
+
+```json
+["run", "--pull=never", "--rm", "-i", "--network=none", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges", "farmerconnect-mcp:local"]
+```
+
+Network-dependent tools need outbound access. Keep real farm data and
+credentials out of the build context. See [Docker run](https://docs.docker.com/reference/cli/docker/container/run/)
+and [Python image licensing](https://hub.docker.com/_/python). Base image
+components and installed dependencies retain their individual licenses.

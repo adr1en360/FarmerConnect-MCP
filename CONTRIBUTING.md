@@ -56,3 +56,6 @@ done
 Verify that the suite actually discovers tests. The offline client carries
 the measured hectares into a temporary profile, restarts the server and
 checks density from the restored value. Keep live probes separate in CI.
+
+Run the README Docker example on Linux. Wait for the Docker job and
+verify the restart and isolation checks pass before merging.

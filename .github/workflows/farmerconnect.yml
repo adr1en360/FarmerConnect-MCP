@@ -32,3 +32,19 @@ jobs:
       - name: Check installed package outside checkout
         working-directory: ${{ runner.temp }}
         run: python -I "$RUNNER_TEMP/source/usage_example.py"
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'mcp>=1.29,<2'
+      - name: Build local image and verify runtime UID
+        run: |
+          docker build -t farmerconnect-mcp:local .
+          test "$(docker run --rm --network=none --entrypoint id farmerconnect-mcp:local -u)" = 10001
+      - name: Run isolated container through MCP including profile restarts
+        working-directory: ${{ runner.temp }}
+        run: python -I "$GITHUB_WORKSPACE/usage_example.py" --docker
