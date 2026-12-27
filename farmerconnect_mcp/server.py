@@ -14,6 +14,7 @@ from mcp.server.fastmcp import FastMCP
 if __package__:
     from . import transport
     from .fields import measure_field
+    from .budget import simulate_farm_budget
     from .planting import assess_planting_window
     from .risks import assess_weather_risks
     from .geocoding import Geocoder, GeocodingUnavailable, LocationIQ, OpenMeteoGeocoder
@@ -22,6 +23,7 @@ if __package__:
 else:  # Direct execution of server.py from a checkout
     import transport
     from fields import measure_field
+    from budget import simulate_farm_budget
     from planting import assess_planting_window
     from risks import assess_weather_risks
     from geocoding import Geocoder, GeocodingUnavailable, LocationIQ, OpenMeteoGeocoder
@@ -30,6 +32,7 @@ else:  # Direct execution of server.py from a checkout
 
 mcp = FastMCP("farmerconnect-mcp", lifespan=transport.lifespan)
 mcp.tool()(measure_field)
+mcp.tool()(simulate_farm_budget)
 mcp.tool()(assess_planting_window)
 mcp.tool()(assess_weather_risks)
 

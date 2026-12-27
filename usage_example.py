@@ -24,6 +24,32 @@ async def run_example():
         if not {"get_crop_info", "calculate_agro_metric", "measure_field"} <= tools or "watering_advice" not in prompts:
             raise RuntimeError("Required MCP capabilities are missing")
 
+        harvest = await client.call_tool("calculate_agro_metric", {
+            "calculation_type": "yield_estimate", "inputs": {"area": 2, "avg_yield_per_unit": 40},
+        })
+        if harvest.isError or harvest.structuredContent["result"] != {"estimated_yield": 80, "unit": "kg"}:
+            raise RuntimeError("Unexpected yield estimate")
+        budget = dict(currency="NGN", costs={"seed": 6000, "labour": 18000},
+                      saleable_kg=harvest.structuredContent["result"]["estimated_yield"],
+                      price_per_kg=400, price_shocks_pct=[-25, -50, 10, -100])
+
+        async def simulate(inputs):
+            reply = await client.call_tool("simulate_farm_budget", {"budget": inputs})
+            if reply.isError:
+                raise RuntimeError("Budget protocol error")
+            return reply.structuredContent["result"]
+
+        if "error" not in await simulate(dict(budget, price_shocks_pct=[-101])):
+            raise RuntimeError("Negative sale price accepted")
+        report = await simulate(budget)
+        if (report["total_cost"] != "24000" or report["break_even_price_per_kg"] != "300"
+                or report["base"]["break_even_kg"] != "60" or report["base"]["revenue"] != "32000"
+                or report["base"]["profit"] != "8000" or report["currency"] != "NGN"
+                or [s["profit"] for s in report["scenarios"]] != ["0", "-8000", "11200", "-24000"]
+                or report["scenarios"][-1]["break_even_kg"] is not None):
+            raise RuntimeError("Unexpected budget simulation")
+        print("Synthetic yield and budget checks passed")
+
         today = datetime.now(UTC).date()
         dates = [(today + timedelta(days=i)).isoformat() for i in range(3)]
         sample = dict(timezone="UTC", daily_units=dict(precipitation_sum="mm",

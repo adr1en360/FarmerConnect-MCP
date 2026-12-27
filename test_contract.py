@@ -44,6 +44,8 @@ class Contract(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(missing["status"], "insufficient_evidence")
             missing = await call("assess_weather_risks", forecast={}, limits={})
             self.assertEqual(missing["status"], "insufficient_evidence")
+            invalid = await call("simulate_farm_budget", budget={})
+            self.assertIn("error", invalid)
             get.assert_not_called()
 
             for crop in ("maize", "cassava", "sorghum", "yams", "millet"):
@@ -107,6 +109,34 @@ class Contract(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(get.call_args.kwargs["params"]["models"], "era5")
             self.assertEqual(get.call_args.args[0], "https://archive-api.open-meteo.com/v1/archive")
             self.assertEqual(seen, {t.name for t in (await client.list_tools()).tools})
+
+    def test_budget_precision_and_zeroes(self):
+        budget = dict(currency="NGN", costs={"a": "0.1", "b": 0.2}, saleable_kg="3",
+                      price_per_kg="0.10", price_shocks_pct=["-12.5", "12.5"])
+        run = main.simulate_farm_budget
+        result = run(budget)
+        self.assertEqual(result["total_cost"], "0.3")
+        self.assertEqual(result["base"]["profit"], "0")
+        self.assertEqual([s["profit"] for s in result["scenarios"]], ["-0.0375", "0.0375"])
+        self.assertEqual(result, run(budget))
+        third = run(dict(budget, costs={"a": 1}, price_per_kg=3))
+        self.assertEqual(third["break_even_price_per_kg"], "0.333334")
+        self.assertEqual(third["base"]["break_even_kg"], "0.333334")
+        zero = run(dict(budget, saleable_kg=0, price_per_kg=0))
+        self.assertIsNone(zero["break_even_price_per_kg"])
+        self.assertIsNone(zero["base"]["break_even_kg"])
+        self.assertEqual(zero["base"]["profit"], "-0.3")
+
+    def test_budget_invalid_inputs(self):
+        budget = dict(currency="NGN", costs={"private": 20}, saleable_kg=1,
+                      price_per_kg=30, price_shocks_pct=[])
+        for change in (dict(currency=""), dict(costs={}), dict(costs={"private": -1}),
+                       dict(saleable_kg=True), dict(price_per_kg=float("inf")), dict(price_per_kg="1e9"),
+                       dict(price_shocks_pct=[-101]), dict(price_shocks_pct=[1]*21),
+                       dict(saleable_kg="0.0000001"), dict(extra=1)):
+            result = main.simulate_farm_budget(dict(budget, **change))
+            self.assertEqual(set(result), {"error"})
+            self.assertNotIn("private", result["error"])
 
     def test_weather_events_and_missing_evidence(self):
         from datetime import UTC, datetime, timedelta

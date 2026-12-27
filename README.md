@@ -305,3 +305,42 @@ yourself. Today's daily values include elapsed hours.
 
 See [Open-Meteo daily variables](https://open-meteo.com/en/docs) and the
 provider attribution and free API terms above.
+
+## Simulate a harvest budget (unreleased)
+
+Call `simulate_farm_budget` with the following synthetic MCP arguments.
+
+```json
+{
+  "budget": {
+    "currency": "NGN",
+    "costs": {"seed": "6000", "labour": "18000"},
+    "saleable_kg": "80",
+    "price_per_kg": "400",
+    "price_shocks_pct": [-25, -50, 10, -100]
+  }
+}
+```
+
+The example spends NGN 24,000 and sells 80 kg for NGN 32,000, leaving
+NGN 8,000 profit. Break-even is NGN 300/kg at that quantity or 60 kg at
+the original price. A 25% price drop breaks even. A 50% drop loses NGN
+8,000. Each percentage applies independently to the original price.
+
+- Supply 1–100 named cost totals for one harvest, including all relevant
+  expenses once. Use one uppercase three-letter currency label. There is
+  no currency lookup, exchange conversion, storage or network request.
+- Supply the kilograms you expect to sell after losses. If using the
+  yield calculator, account for unsold output first. The simulation holds
+  costs and quantity constant. It assumes every saleable kilogram sells.
+- Use nonnegative amounts and up to 20 percentage changes of at least
+  −100%. An empty list runs only the base case. Use plain decimal strings
+  (up to 12 integer and 6 fractional digits) for exact input.
+- Numeric results are decimal strings. Profit equals quantity times adjusted
+  price minus total costs. Break-even price divides costs by saleable kg.
+  Break-even kg divides costs by the scenario price. Both round upward to
+  six places and return null for a zero divisor. Other results retain full
+  precision without currency rounding.
+
+See [Colorado State University Extension on enterprise budgets](https://extension.colostate.edu/docs/abm/abmenterprisebudget.pdf).
+Results describe only the inputs provided. No market price is predicted.
